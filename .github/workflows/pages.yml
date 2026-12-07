@@ -1,0 +1,55 @@
+# Publishes the site/ folder as the GitHub Pages site for this repository.
+# The page is static, so nothing is built: site/ is uploaded as it is and deployed.
+#
+# One-time setup: in the repository's Settings > Pages, set Source to "GitHub Actions".
+# After that, every push to main that touches site/ or this workflow publishes the page.
+name: Publish site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  # Lets the workflow also be run by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one deployment runs at a time, and a run that is already in progress is
+# allowed to finish instead of being cancelled.
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+      - name: Set up GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload site/ as the Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  # Deploy is a separate job on purpose. Deploying in the same job, right after the
+  # upload, can look the artifact up before it is listed and fail with
+  # 'No artifacts named "github-pages"' (actions/deploy-pages#451).
+  # If a deployment fails, use "Re-run failed jobs", which reruns only this deploy job.
+  # Rerunning the upload as well adds a second artifact, which the deploy refuses.
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

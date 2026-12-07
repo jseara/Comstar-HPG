@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!--
+    Static page: plain HTML, CSS and JS with no build step, no external requests
+    and no storage. Every path is relative, so it works from file://, from a site
+    root, or under a subpath such as /battletech-chat/ on GitHub Pages.
+  -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>HPG TERMINAL</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-stage="select">
+  <div class="crt">
+    <header class="hud hud-top">
+      <div class="hud-row">
+        <span class="hud-seg"><span class="led" aria-hidden="true"></span>COMSTAR HPG NET</span>
+        <span class="hud-seg">NODE 0417-SIGMA</span>
+        <span class="hud-seg">CH 07 // PRIORITY ALPHA</span>
+        <span class="hud-seg">DATE <span id="hpg-date">3026.01.01</span></span>
+      </div>
+      <h1 id="site-title">HPG TERMINAL</h1>
+    </header>
+
+    <main class="screens">
+      <section id="select-screen" class="screen panel" aria-labelledby="select-heading">
+        <h2 id="select-heading" class="panel-title">IDENTIFICATION REQUIRED</h2>
+        <p class="readout">THIS STATION IS HOLDING SEALED TRAFFIC FOR A NAMED RECIPIENT. STATE YOUR NAME TO OPEN THE CHANNEL.</p>
+        <div class="field">
+          <label for="user-select">RECIPIENT</label>
+          <div class="select-wrap">
+            <select id="user-select" autocomplete="off">
+              <option value="">-- SELECT NAME --</option>
+            </select>
+          </div>
+        </div>
+        <button id="user-confirm" class="cmd" type="button" disabled>CONFIRM</button>
+        <p class="prompt" aria-hidden="true">&gt; AWAITING INPUT<span class="cursor"></span></p>
+      </section>
+
+      <section id="animation-screen" class="screen panel" aria-labelledby="animation-heading" hidden>
+        <h2 id="animation-heading" class="panel-title">HPG UPLINK</h2>
+        <p class="target">RECIPIENT <span id="animation-user"></span></p>
+        <div id="animation-output" class="animation-output"></div>
+        <p class="hint">PRESS ANY KEY OR TAP TO SKIP</p>
+      </section>
+
+      <section id="chat-screen" class="screen panel" aria-labelledby="chat-heading" hidden>
+        <h2 id="chat-heading" class="panel-title">SECURE CHANNEL</h2>
+        <p class="target">RECIPIENT <span id="chat-user"></span></p>
+        <div id="chat-log" role="log" aria-live="polite"></div>
+        <div id="choices" hidden>
+          <button id="choice-accept" class="cmd" type="button" disabled>ACCEPT</button>
+          <button id="choice-decline" class="cmd" type="button" disabled>DECLINE</button>
+        </div>
+      </section>
+
+      <section id="error-screen" class="screen panel" aria-labelledby="error-heading" role="alert" hidden>
+        <h2 id="error-heading" class="panel-title">SIGNAL FAULT</h2>
+        <p class="readout">THE MESSAGE FILE WAS REJECTED. TRAFFIC CANNOT BE DECODED.</p>
+        <p id="error-detail" class="error-detail"></p>
+        <p class="readout">CORRECT <code>site/content.js</code> AND RELOAD THIS PAGE.</p>
+      </section>
+    </main>
+
+    <footer class="hud hud-bottom">
+      <div class="hud-row">
+        <span class="hud-seg">LINK <span class="status-stage"></span></span>
+        <span class="hud-seg">SIGNAL <span class="meter" aria-hidden="true">&#9646;&#9646;&#9646;&#9646;&#9647;</span></span>
+        <span class="hud-seg">CIPHER SEALED</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="content.js"></script>
+  <script src="chat.js"></script>
+</body>
+</html>
