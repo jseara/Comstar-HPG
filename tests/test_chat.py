@@ -194,13 +194,23 @@ OBSERVER_JS = """
   const log = { stages: [], messages: [], probe, screens };
   window.__chatTest = log;
   let lastStage = null;
-  const scan = () => {
+  const scan = (mutations = []) => {
     const body = document.body;
-    if (body && body.getAttribute("data-stage") !== lastStage) {
-      lastStage = body.getAttribute("data-stage");
-      const snap = { stage: lastStage, t: Date.now(), screens: screens() };
-      for (const selector of PROBES) snap[selector] = probe(selector);
-      log.stages.push(snap);
+    if (body) {
+      // Replays every data-stage value in the batch, so a stage that is set and left within
+      // one task is still recorded. It is marked collapsed: its snapshot shows a later state.
+      const changes = mutations.filter((m) => m.target === body
+        && m.type === "attributes" && m.attributeName === "data-stage");
+      const values = changes.slice(1).map((m) => m.oldValue);
+      values.push(body.getAttribute("data-stage"));
+      values.forEach((value, index) => {
+        if (value === lastStage) return;
+        lastStage = value;
+        const snap = { stage: value, t: Date.now(), collapsed: index < values.length - 1,
+          screens: screens() };
+        for (const selector of PROBES) snap[selector] = probe(selector);
+        log.stages.push(snap);
+      });
     }
     // Records are keyed by position so a log that is rebuilt is still followed correctly.
     const items = document.querySelectorAll("#chat-log .message");
@@ -220,6 +230,7 @@ OBSERVER_JS = """
   };
   new MutationObserver(scan).observe(document, {
     subtree: true, childList: true, characterData: true, attributes: true,
+    attributeOldValue: true,
   });
 })();
 """
@@ -255,8 +266,12 @@ FOCUS_STYLE_JS = """(selector) => {
   const after = getComputedStyle(el, "::after");
   const outlined = cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0;
   return {
-    outline: outlined ? `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}` : "none",
+    outline: outlined
+      ? `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor} ${cs.outlineOffset}`
+      : "none",
     boxShadow: cs.boxShadow,
+    filter: cs.filter,
+    transform: cs.transform,
     background: cs.backgroundColor,
     color: cs.color,
     border: `${cs.borderStyle} ${cs.borderWidth} ${cs.borderColor}`,
@@ -338,6 +353,12 @@ def srgb_channel(value):
 def luminance(rgb):
     r, g, b = (srgb_channel(c) for c in rgb[:3])
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def over(color, backdrop):
+    """Composites an RGBA colour over an opaque backdrop, as the text is actually seen."""
+    alpha = color[3] / 255
+    return [c * alpha + b * (1 - alpha) for c, b in zip(color[:3], backdrop[:3])]
 
 
 def contrast(first, second):
@@ -450,7 +471,9 @@ class SiteFileTests(unittest.TestCase):
         deferred = ["defer" in attrs for _, attrs, _ in scripts]
         if all(deferred):
             return
-        self.assertFalse(any(deferred), "either both scripts use defer or neither does")
+        # A deferred content.js would run after a classic chat.js; a deferred chat.js alone is
+        # fine once both close <body>.
+        self.assertFalse(deferred[0], "content.js may use defer only if chat.js does too")
         self.assertTrue(all(in_body for _, _, in_body in scripts), "scripts must be in <body>")
         later = [tag for tag, _, in_body in tags[scripts[0][0]:] if in_body and tag != "script"]
         self.assertEqual(later, [], "without defer the scripts must close <body>")
@@ -517,12 +540,15 @@ class WorkflowTests(unittest.TestCase):
         return [line.rstrip() for line in WORKFLOW.read_text(encoding="utf-8").splitlines()]
 
     def block(self, lines, header):
-        """Returns the lines nested under the exact line header."""
+        """Returns the lines nested under the exact line header.
+
+        Comments do not end the block, because YAML lets them sit at any indentation.
+        """
         self.assertIn(header, lines)
         start = lines.index(header)
         nested = []
         for line in lines[start + 1:]:
-            if line.strip() and indent_of(line) <= indent_of(header):
+            if line.strip() and not is_comment(line) and indent_of(line) <= indent_of(header):
                 break
             nested.append(line)
         return nested
@@ -689,7 +715,10 @@ class ReadmeTests(unittest.TestCase):
         self.assertIn("public", text.lower())
 
     def test_relative_links_resolve(self):
-        text = self.text()
+        # Code is not Markdown, so something like registry[name](ctx) in an example is no link.
+        text = re.sub(r"^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1[ \t]*$", "", self.text(),
+                      flags=re.MULTILINE | re.DOTALL)
+        text = re.sub(r"(`+)[^\n]*?\1", "", text)
         targets = re.findall(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)", text)
         targets += re.findall(r"^\s*\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)", text, re.MULTILINE)
         for target in targets:
@@ -718,7 +747,8 @@ class GitFreezeTests(unittest.TestCase):
 
     def test_only_allowed_files_changed(self):
         self.require()
-        result = git("diff", "--name-only", BASE_COMMIT)
+        # Without --no-renames a renamed base file would be listed only under its new name.
+        result = git("diff", "--name-only", "--no-renames", BASE_COMMIT)
         self.assertEqual(result.returncode, 0, result.stderr)
         changes = set(result.stdout.splitlines())
         self.assertNotIn(".gitignore", changes)
@@ -781,11 +811,18 @@ class BrowserTestCase(unittest.TestCase):
         self.addCleanup(self.close_quietly, context)
         page = context.new_page()
         session = types.SimpleNamespace(page=page, context=context, errors=[],
-                                        console_errors=[], requests=[], dialogs=[])
+                                        console_errors=[], requests=[], scripted=[], dialogs=[])
+
+        def on_request(request):
+            session.requests.append(request.url)
+            # R3 forbids fetch and XMLHttpRequest even for files inside the site.
+            if request.resource_type in {"fetch", "xhr", "eventsource"}:
+                session.scripted.append(request.url)
+
         page.on("pageerror", lambda error: session.errors.append(str(error)))
         page.on("console", lambda message: session.console_errors.append(message.text)
                 if message.type == "error" else None)
-        page.on("request", lambda request: session.requests.append(request.url))
+        page.on("request", on_request)
         page.on("websocket", lambda socket: session.requests.append(socket.url))
         page.on("dialog", lambda dialog: (session.dialogs.append(dialog.message),
                                           dialog.dismiss()))
@@ -899,7 +936,7 @@ class BrowserTestCase(unittest.TestCase):
         else:
             self.assertEqual(order, STAGES, "stages must move forward through every stage")
         for snap in snaps:
-            if snap["stage"] == "select":
+            if snap["stage"] == "select" or snap["collapsed"]:
                 continue
             screen = SCREEN_FOR_STAGE[snap["stage"]]
             for name, info in snap["screens"].items():
@@ -943,14 +980,16 @@ class BrowserTestCase(unittest.TestCase):
         elif animation:
             self.assertGreaterEqual(at["intro"] - confirmed, 2000, "animation too short")
             self.assertLessEqual(at["intro"] - confirmed, 8000, "animation too long")
-        if "animation" in snaps:
+        # A collapsed stage, for example intro when intro is empty, ended in the task that set it.
+        if "animation" in snaps and not snaps["animation"]["collapsed"]:
             self.assertIn(user["name"], snaps["animation"]["screens"]["animation-screen"]["text"])
             self.assertTrue(snaps["animation"]["#choices"]["none"])
         intro = snaps["intro"]
         self.assertTrue(intro["#chat-user"]["shown"], "#chat-user hidden at intro")
         self.assertIn(user["name"], intro["#chat-user"]["text"])
         self.assertTrue(intro["#site-title"]["shown"], "#site-title hidden at intro")
-        self.assertTrue(intro["#choices"]["none"], "#choices shown before the choice stage")
+        if not intro["collapsed"]:
+            self.assertTrue(intro["#choices"]["none"], "#choices shown before the choice stage")
         for selector in ("#choice-accept", "#choice-decline"):
             self.assertTrue(snaps["choice"][selector]["shown"], f"{selector} hidden at choice")
             self.assertFalse(snaps["choice"][selector]["disabled"], f"{selector} disabled")
@@ -1404,7 +1443,7 @@ class RenderingTests(BrowserTestCase):
         background = theme["bodyBackground"]
         self.assertEqual(background[3], 255, "body background must be opaque")
         self.assertLessEqual(luminance(background), 0.03)
-        self.assertGreaterEqual(contrast(theme["bodyColor"], background), 7)
+        self.assertGreaterEqual(contrast(over(theme["bodyColor"], background), background), 7)
         for selector, font in theme["fonts"].items():
             self.assertIsNotNone(font, f"{selector} is missing")
             self.assertTrue(has_monospace(font["family"]),
@@ -1555,11 +1594,16 @@ class DeploymentTests(BrowserTestCase):
         return users
 
     def assert_requests_within(self, session, base):
+        self.assertEqual(session.scripted, [], "requests made with fetch or XMLHttpRequest")
         urls = [url for url in session.requests if not url.startswith("data:")]
         self.assertTrue(urls)
         for url in urls:
             self.assertTrue(url.startswith(base), f"request outside the site: {url}")
             self.assertIn(url[len(base):], self.SUBPATH_FILES, f"unexpected request: {url}")
+
+    def assert_nothing_stored(self, page):
+        storage = page.evaluate("[document.cookie, localStorage.length, sessionStorage.length]")
+        self.assertEqual(storage, ["", 0, 0], "cookies or storage were written")
 
     def test_shipped_page_from_disk(self):
         session = self.open(SHIPPED, url=(SITE / "index.html").as_uri(), reduced=True)
@@ -1583,9 +1627,7 @@ class DeploymentTests(BrowserTestCase):
         self.choose(session, "decline")
         self.assertEqual(len(self.messages(page)), len(user["intro"]) + 1 + len(user["decline"]))
         self.assert_requests_within(session, f"{self.origin}/battletech-chat/")
-        storage = page.evaluate(
-            "[document.cookie, localStorage.length, sessionStorage.length]")
-        self.assertEqual(storage, ["", 0, 0])
+        self.assert_nothing_stored(page)
         self.assert_clean(session)
 
     def test_page_works_from_site_root(self):
@@ -1596,6 +1638,8 @@ class DeploymentTests(BrowserTestCase):
                                 label=FIXTURE["acceptLabel"], confirmed=confirmed,
                                 clicked=clicked, reduced=True)
         self.assert_requests_within(session, f"{self.origin}/")
+        # The subpath test takes the decline branch, so storage is checked after accept here.
+        self.assert_nothing_stored(session.page)
         self.assert_clean(session)
 
 
