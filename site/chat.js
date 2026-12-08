@@ -1,4 +1,4 @@
-// HPG terminal stage machine: select -> animation -> intro -> choice -> response -> done.
+// HPG terminal stage machine: boot -> select -> animation -> intro -> choice -> response -> done.
 // All text comes from window.CHAT_CONTENT, set by content.js.
 (() => {
   "use strict";
@@ -16,8 +16,17 @@
   const CHAR_MS = 20;
   const PAUSE_MS = 800;
   const REDUCED_ANIMATION_MS = 800;
+  // The boot's in and out lengths must match the boot-in and boot-out keyframes in style.css.
+  // The hold between them grows with the boot line so it can be read.
+  const BOOT_IN_MS = 1150;
+  const BOOT_OUT_MS = 1080;
+  const BOOT_HOLD_MS = 1300;
+  const BOOT_HOLD_PER_CHAR_MS = 60;
+  const BOOT_HOLD_LIMIT_MS = 5000;
+  const BOOT_LOAD_LIMIT_MS = 1500;
 
   const SCREENS = {
+    boot: "boot-screen",
     select: "select-screen",
     animation: "animation-screen",
     intro: "chat-screen",
@@ -115,6 +124,9 @@
         return `${field} must be a non-empty string.`;
       }
     }
+    if (content.bootLines !== undefined && !isTextList(content.bootLines)) {
+      return "bootLines must be an array of non-empty strings.";
+    }
     if (!Array.isArray(content.users) || content.users.length === 0) {
       return "users must be a non-empty array.";
     }
@@ -150,6 +162,74 @@
   const clock = () => {
     const now = new Date();
     return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  };
+
+  // Splits a boot line either side of the logo's tail: at a "|" if the owner placed one,
+  // otherwise at the space nearest the middle. A line without spaces sits left of the tail.
+  const splitLine = (line) => {
+    const bar = line.indexOf("|");
+    if (bar !== -1) return [line.slice(0, bar).trim(), line.slice(bar + 1).trim()];
+    const middle = line.length / 2;
+    let split = -1;
+    for (let index = line.indexOf(" "); index !== -1; index = line.indexOf(" ", index + 1)) {
+      if (split === -1 || Math.abs(index - middle) < Math.abs(split - middle)) split = index;
+    }
+    return split === -1 ? [line, ""] : [line.slice(0, split).trim(), line.slice(split + 1).trim()];
+  };
+
+  // The ComStar logo opens out of a beam, holds with a boot line picked at random, then
+  // collapses like a tube switching off, and onDone shows the select screen. Any key, click or
+  // tap skips it. It waits for the logo to load so the flicker is not spent on an empty
+  // screen, but never for long. body[data-boot] names the phase the CSS animates.
+  const boot = (lines, onDone) => {
+    const line = lines.length > 0 ? lines[Math.floor(Math.random() * lines.length)] : "";
+    const [left, right] = splitLine(line);
+    $("#boot-line-left").textContent = left;
+    $("#boot-line-right").textContent = right;
+    $("#boot-line").hidden = line === "";
+    const readable = line.replace("|", "").length;
+    const hold = line === "" ? BOOT_HOLD_MS
+      : Math.min(BOOT_HOLD_LIMIT_MS, Math.max(BOOT_HOLD_MS, 1000 + readable * BOOT_HOLD_PER_CHAR_MS));
+
+    let timer = null;
+    let finished = false;
+    const after = (ms, next) => {
+      timer = setTimeout(next, ms);
+    };
+    const phase = (name) => {
+      document.body.dataset.boot = name;
+    };
+    const finish = (event) => {
+      if (event?.repeat || finished) return;
+      finished = true;
+      clearTimeout(timer);
+      for (const type of SKIP_EVENTS) document.removeEventListener(type, finish);
+      delete document.body.dataset.boot;
+      onDone();
+    };
+    for (const type of SKIP_EVENTS) document.addEventListener(type, finish);
+    after(BOOT_LOAD_LIMIT_MS, finish);
+    // A font that fails to load only falls back; the logo is what the boot cannot do without.
+    const ready = [$("#boot-logo").decode()];
+    if (line !== "") ready.push(document.fonts.load('16px "BattleTech Old Style"', line).catch(() => []));
+    Promise.all(ready).then(() => {
+      if (finished) return;
+      clearTimeout(timer);
+      // Reduced motion skips the flicker in and out but keeps the hold, so the line is read.
+      if (reducedMotion()) {
+        phase("hold");
+        after(hold, finish);
+        return;
+      }
+      phase("in");
+      after(BOOT_IN_MS, () => {
+        phase("hold");
+        after(hold, () => {
+          phase("out");
+          after(BOOT_OUT_MS, finish);
+        });
+      });
+    }, () => finish());
   };
 
   const run = (content) => {
@@ -304,7 +384,7 @@
     accept.addEventListener("click", () => choose("accept", labels.acceptLabel));
     decline.addEventListener("click", () => choose("decline", labels.declineLabel));
 
-    setStage("select");
+    boot(content.bootLines ?? [], () => setStage("select"));
   };
 
   const start = () => {

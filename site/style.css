@@ -13,6 +13,15 @@
   --font: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace;
 }
 
+/* BattleTech Old Style, for the boot line. It draws "!" as a sunburst, so the range leaves
+   "!" out and it falls back to a heavy sans like the rest of the face. */
+@font-face {
+  font-family: "BattleTech Old Style";
+  src: url("battletecholdstyle_211102.ttf") format("truetype");
+  unicode-range: U+0000-0020, U+0022-10FFFF;
+  font-display: block;
+}
+
 *,
 *::before,
 *::after {
@@ -206,6 +215,296 @@ body[data-stage="done"] .status-stage::after {
 body[data-stage="error"] .status-stage::after {
   content: "FAULT";
   color: var(--accent);
+}
+
+/* Boot: a beam spreads across the tube and the ComStar logo opens out of it and flickers on
+   (boot-in), holds with a boot line split around its tail, then flickers, flattens back into
+   the beam and shrinks to a dot like a tube switching off (boot-out). chat.js sets
+   body[data-boot] to in, hold or out; the in and out lengths must match BOOT_IN_MS and
+   BOOT_OUT_MS there. Two dips each way keeps it under three flashes a second, and brightness
+   stays near 1 because brighter amber clips to yellow. */
+#boot-screen {
+  --logo-width: min(21rem, 70vw, 42vh);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+#boot-mark {
+  position: relative;
+  width: var(--logo-width);
+  opacity: 0;
+  filter: brightness(1) drop-shadow(0 0 4px rgba(255, 176, 0, 0.25));
+}
+
+#boot-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The wordmark ends at 82.5% of the logo's height and the tail runs on below it, between
+   46.6% and 47.1% of its width; each half of the line hugs one side of it. */
+#boot-line {
+  position: absolute;
+  top: 84%;
+  left: 0;
+  width: 100%;
+  margin: 0;
+  font-family: "BattleTech Old Style", "Arial Black", "Helvetica Neue", Arial, sans-serif;
+  font-size: max(11px, calc(var(--logo-width) * 0.05));
+  font-synthesis: none;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg);
+  opacity: 0;
+}
+
+#boot-line-left,
+#boot-line-right {
+  position: absolute;
+  top: 0;
+  width: max-content;
+  max-width: calc(50vw - 1.5rem);
+  /* On a phone the longer halves wrap; balancing keeps a lone word off the last row. */
+  text-wrap: balance;
+}
+
+#boot-line-left {
+  right: calc(53.4% + 0.5em);
+  text-align: right;
+}
+
+#boot-line-right {
+  left: calc(47.1% + 0.5em);
+  text-align: left;
+}
+
+#boot-screen::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--logo-width);
+  height: 2px;
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+  background-color: #ffe2a6;
+  box-shadow: 0 0 6px 2px rgba(255, 176, 0, 0.9), 0 0 22px 6px rgba(255, 176, 0, 0.45);
+  opacity: 0;
+}
+
+body[data-boot] #boot-mark {
+  opacity: 1;
+}
+
+body[data-boot="in"] #boot-mark {
+  animation: boot-in 1.15s linear both;
+}
+
+body[data-boot="out"] #boot-mark {
+  animation: boot-out 1.08s linear both;
+}
+
+body[data-boot="in"] #boot-screen::before {
+  animation: beam-in 1.15s linear both;
+}
+
+body[data-boot="out"] #boot-screen::before {
+  animation: beam-out 1.08s linear both;
+}
+
+body[data-boot="hold"] #boot-line,
+body[data-boot="out"] #boot-line {
+  opacity: 1;
+}
+
+body[data-boot="hold"] #boot-line {
+  animation: line-in 0.5s both;
+}
+
+body[data-stage="boot"] .hud {
+  visibility: hidden;
+}
+
+@keyframes boot-in {
+  0%,
+  12.5% {
+    opacity: 0;
+    transform: scale(1, 0.01);
+    filter: brightness(1.2) drop-shadow(0 0 10px rgba(255, 176, 0, 0.6));
+  }
+  15.6% {
+    opacity: 1;
+    transform: scale(1, 0.01);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  31.3% {
+    transform: scale(1, 1);
+    filter: brightness(1.2) drop-shadow(0 0 10px rgba(255, 176, 0, 0.6));
+    animation-timing-function: steps(1, end);
+  }
+  40.6% {
+    opacity: 0.2;
+    transform: translateX(-4px);
+    filter: brightness(1) drop-shadow(0 0 0 rgba(255, 176, 0, 0));
+    animation-timing-function: steps(1, end);
+  }
+  46.9% {
+    opacity: 1;
+    transform: none;
+    filter: brightness(1.15) drop-shadow(0 0 8px rgba(255, 176, 0, 0.45));
+    animation-timing-function: steps(1, end);
+  }
+  62.5% {
+    opacity: 0.35;
+    transform: translateX(3px);
+    animation-timing-function: steps(1, end);
+  }
+  68.8% {
+    opacity: 1;
+    transform: none;
+    filter: brightness(1.1) drop-shadow(0 0 8px rgba(255, 176, 0, 0.35));
+    animation-timing-function: ease-out;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: brightness(1) drop-shadow(0 0 4px rgba(255, 176, 0, 0.25));
+  }
+}
+
+@keyframes boot-out {
+  0% {
+    opacity: 1;
+    transform: none;
+    filter: brightness(1) drop-shadow(0 0 4px rgba(255, 176, 0, 0.25));
+    animation-timing-function: steps(1, end);
+  }
+  6.7% {
+    opacity: 0.3;
+    transform: translateX(-3px);
+    animation-timing-function: steps(1, end);
+  }
+  13.3% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: steps(1, end);
+  }
+  23.3% {
+    opacity: 0.45;
+    animation-timing-function: steps(1, end);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1, 1);
+    filter: brightness(1.15) drop-shadow(0 0 8px rgba(255, 176, 0, 0.5));
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  53.3% {
+    opacity: 1;
+    transform: scale(1, 0.01);
+    filter: brightness(1.2) drop-shadow(0 0 10px rgba(255, 176, 0, 0.6));
+    animation-timing-function: steps(1, end);
+  }
+  56.7%,
+  100% {
+    opacity: 0;
+    transform: scale(1, 0.01);
+    filter: brightness(1.2) drop-shadow(0 0 10px rgba(255, 176, 0, 0.6));
+  }
+}
+
+@keyframes beam-in {
+  0% {
+    opacity: 0;
+    width: calc(var(--logo-width) * 0.05);
+    animation-timing-function: steps(1, end);
+  }
+  3.1% {
+    opacity: 1;
+    width: calc(var(--logo-width) * 0.05);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  15.6% {
+    opacity: 1;
+    width: var(--logo-width);
+  }
+  34.4%,
+  100% {
+    opacity: 0;
+    width: var(--logo-width);
+  }
+}
+
+@keyframes beam-out {
+  0%,
+  46.7% {
+    opacity: 0;
+    width: var(--logo-width);
+    animation-timing-function: steps(1, end);
+  }
+  50% {
+    opacity: 1;
+    width: var(--logo-width);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  76.7%,
+  90% {
+    opacity: 1;
+    width: 6px;
+  }
+  100% {
+    opacity: 0;
+    width: 6px;
+  }
+}
+
+@keyframes line-in {
+  0% {
+    opacity: 0;
+    animation-timing-function: steps(1, end);
+  }
+  20% {
+    opacity: 0.8;
+    animation-timing-function: steps(1, end);
+  }
+  35% {
+    opacity: 0.25;
+    animation-timing-function: steps(1, end);
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* The terminal switches on behind the logo with a single dip. */
+body[data-stage="select"] .crt {
+  animation: power-on 0.5s both;
+}
+
+@keyframes power-on {
+  0% {
+    opacity: 0;
+    animation-timing-function: steps(1, end);
+  }
+  30% {
+    opacity: 0.75;
+    animation-timing-function: steps(1, end);
+  }
+  45% {
+    opacity: 0.35;
+    animation-timing-function: ease-out;
+  }
+  60%,
+  100% {
+    opacity: 1;
+  }
 }
 
 /* The screen area scrolls on short viewports so nothing is cut off. */

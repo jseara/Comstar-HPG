@@ -7,6 +7,12 @@
     sender        Optional string. Label on every message you send. Default "HPG RELAY".
     acceptLabel   Optional string. Text of the accept button. Default "ACCEPT".
     declineLabel  Optional string. Text of the decline button. Default "DECLINE".
+    bootLines     Optional array of strings. On each visit one is picked at random and
+                  shown under the ComStar logo while it boots, split either side of
+                  the logo's tail at the space nearest the middle. Put a | where you
+                  want the split instead, as in "WE OWN | YOU.". Add as many as you
+                  like; leave it out, or use [], for the logo alone. The font has
+                  capitals only and no digits.
     users         Required array with at least one entry, one per visitor:
 
       id          Required string, unique across users. Used as the dropdown value.
@@ -29,6 +35,13 @@ window.CHAT_CONTENT = {
   sender: "HPG RELAY",
   acceptLabel: "ACCEPT",
   declineLabel: "DECLINE",
+  bootLines: [
+    "Comcast ain't got nothing on us!",
+    "Courtesy of your friendly neighborhood telecom company.",
+    "We own you.",
+    "Don't forget to pay your phone bill.",
+    "Redde Creditori Tuo, Fucko",
+  ],
   users: [
     {
       id: "placeholder-one",

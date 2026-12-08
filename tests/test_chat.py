@@ -44,12 +44,18 @@ README = ROOT / "README.md"
 BASE_COMMIT = "aab46d80fe36e6357b6283d3415e5bd1b70933a6"
 BROWSER_CHANNEL = "chromium"
 
-SITE_FILES = {"index.html", "style.css", "chat.js", "content.js"}
+LOGO = "comstar-amber.webp"
+FONT = "battletecholdstyle_211102.ttf"
+SITE_FILES = {"index.html", "style.css", "chat.js", "content.js", LOGO, FONT}
+# The boot screen's logo and font are the only image and font files allowed.
+SITE_ASSETS = {f"site/{LOGO}", f"site/{FONT}"}
 ALLOWED_CHANGES = {
     "site/index.html",
     "site/style.css",
     "site/chat.js",
     "site/content.js",
+    f"site/{LOGO}",
+    f"site/{FONT}",
     ".github/workflows/pages.yml",
     "README.md",
     "tests/__init__.py",
@@ -64,8 +70,9 @@ TOOLING_NAMES = {
     "node_modules",
 }
 
-STAGES = ["select", "animation", "intro", "choice", "response", "done"]
+STAGES = ["boot", "select", "animation", "intro", "choice", "response", "done"]
 SCREEN_FOR_STAGE = {
+    "boot": "boot-screen",
     "select": "select-screen",
     "animation": "animation-screen",
     "intro": "chat-screen",
@@ -84,6 +91,12 @@ MIN_CHARS_PER_SECOND = 30
 # One frame of slack for implementations that reveal by elapsed time per animation frame.
 RATE_SLACK_MS = 100
 STAGE_TIMEOUT_MS = 10_000
+# Boot timing: the in and out phases, the shortest hold, and the hold for the longest line.
+BOOT_IN_MS = 1150
+BOOT_OUT_MS = 1080
+BOOT_MIN_HOLD_MS = 1300
+BOOT_HOLD_LIMIT_MS = 5000
+BOOT_LINE_LONG = "Courtesy of your friendly neighborhood telecom company."
 
 # Markup that must show up literally; the data-xss marker finds any element it would create.
 XSS_IMG = '<img src=x onerror=alert(1) data-xss="img">'
@@ -171,7 +184,8 @@ SHIPPED = object()
 
 OBSERVER_JS = """
 (() => {
-  const SCREENS = ["select-screen", "animation-screen", "chat-screen", "error-screen"];
+  const SCREENS = ["boot-screen", "select-screen", "animation-screen", "chat-screen",
+    "error-screen"];
   const PROBES = ["#site-title", "#chat-user", "#choices", "#choice-accept", "#choice-decline",
     "#user-select", "#user-confirm"];
   const shown = (el) => {
@@ -428,14 +442,14 @@ def strip_dot(path):
 class SiteFileTests(unittest.TestCase):
     """R1 and R2: the site/ layout and how index.html loads its files."""
 
-    def test_site_holds_exactly_the_four_files(self):
+    def test_site_holds_exactly_its_files(self):
         self.assertTrue(SITE.is_dir(), "site/ is missing")
         entries = {p.name for p in SITE.iterdir() if p.name != ".DS_Store"}
         self.assertEqual(entries, SITE_FILES)
         for name in SITE_FILES:
             self.assertTrue((SITE / name).is_file(), f"site/{name} is not a file")
 
-    def test_no_build_tooling_fonts_or_images(self):
+    def test_no_build_tooling_or_other_fonts_and_images(self):
         self.assertTrue(SITE.is_dir(), "site/ is missing")
         self.assertFalse((ROOT / "package.json").exists(), "package.json must not exist")
         self.assertFalse((ROOT / "node_modules").exists(), "node_modules must not exist")
@@ -445,6 +459,8 @@ class SiteFileTests(unittest.TestCase):
             parts = path.split("/")
             name = parts[-1].lower()
             self.assertFalse(TOOLING_NAMES & set(parts), f"build tooling file: {path}")
+            if path in SITE_ASSETS:
+                continue
             self.assertNotIn(Path(name).suffix, FONT_SUFFIXES, f"font file: {path}")
             self.assertNotIn(Path(name).suffix, IMAGE_SUFFIXES, f"image file: {path}")
 
@@ -797,11 +813,12 @@ class BrowserTestCase(unittest.TestCase):
             shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def open(self, content=FIXTURE, *, url=None, width=1280, height=800, reduced=False,
-             touch=False, wait="select"):
+             touch=False, wait="select", missing=()):
         """Opens the page with the fake clock paused and collectors attached.
 
         content is a dict written as window.CHAT_CONTENT, a raw script string, None for a 404,
-        or SHIPPED to keep site/content.js.
+        or SHIPPED to keep site/content.js. missing lists URL globs answered with a 404.
+        wait="select" runs the fake clock through the boot screen.
         """
         context = self.browser.new_context(
             viewport={"width": width, "height": height},
@@ -832,12 +849,17 @@ class BrowserTestCase(unittest.TestCase):
             body = content if isinstance(content, str) else content_script(content)
             page.route("**/content.js", lambda route: route.fulfill(
                 status=200, content_type="text/javascript", body=body))
+        for pattern in missing:
+            page.route(pattern, lambda route: route.fulfill(status=404, body="missing"))
         page.add_init_script(OBSERVER_JS)
         page.clock.install(time=CLOCK_START)
         page.clock.pause_at(CLOCK_START + datetime.timedelta(seconds=10))
         page.goto(url or f"{self.origin}/battletech-chat/")
         page.clock.run_for(50)
-        if wait:
+        if wait == "select":
+            self.wait_stage(page, "any")
+            self.run_until(page, "select")
+        elif wait:
             self.wait_stage(page, wait)
         return session
 
@@ -936,7 +958,8 @@ class BrowserTestCase(unittest.TestCase):
         else:
             self.assertEqual(order, STAGES, "stages must move forward through every stage")
         for snap in snaps:
-            if snap["stage"] == "select" or snap["collapsed"]:
+            # The first snapshot is taken while the page is still parsing.
+            if snap["stage"] == "boot" or snap["collapsed"]:
                 continue
             screen = SCREEN_FOR_STAGE[snap["stage"]]
             for name, info in snap["screens"].items():
@@ -1087,6 +1110,10 @@ class ValidationTests(BrowserTestCase):
             ("duplicate markup id", with_users(changed(VALID_A, id=markup_id), VALID_B,
                                                changed(VALID_B, id=markup_id)),
              ["users[2].id", markup_id]),
+            ("bootLines string", with_users(VALID_A, bootLines="We own you."), ["bootLines"]),
+            ("bootLines empty entry", with_users(VALID_A, bootLines=["We own you.", ""]),
+             ["bootLines"]),
+            ("bootLines number entry", with_users(VALID_A, bootLines=[7]), ["bootLines"]),
             ("unknown animation", with_users(VALID_A, changed(VALID_B, animation="no-such")),
              ["users[1].animation"]),
             ("empty animation", with_users(changed(VALID_A, animation=""), VALID_B),
@@ -1119,6 +1146,204 @@ class ValidationTests(BrowserTestCase):
         session = self.open(FIXTURE)
         self.assert_only_screen(session.page, "select-screen")
         self.assert_clean(session)
+
+@unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")
+class BootTests(BrowserTestCase):
+    """The ComStar boot screen: logo, boot line around the tail, phases, skipping."""
+
+    def open_boot(self, lines=None, **options):
+        """Opens the page on the boot screen and waits, in real time, for the boot to start."""
+        content = copy.deepcopy(FIXTURE)
+        if lines is not None:
+            content["bootLines"] = lines
+        session = self.open(content, wait="any", **options)
+        page = session.page
+        self.assertEqual(self.stage(page), "boot")
+        self.assertTrue(self.eventually(page, "document.body.dataset.boot !== undefined"),
+                        "the boot never started")
+        return session
+
+    def phase(self, page):
+        return page.evaluate("document.body.dataset.boot ?? null")
+
+    def run_boot(self, page, step_ms=50):
+        """Runs the fake clock to the select screen; returns how long each phase lasted."""
+        durations, current, since = {}, self.phase(page), self.now(page)
+        while self.stage(page) == "boot":
+            page.clock.run_for(step_ms)
+            phase = self.phase(page)
+            if phase != current:
+                durations[current] = self.now(page) - since
+                current, since = phase, self.now(page)
+            self.assertLess(sum(durations.values()), 20_000, "the boot never ended")
+        return durations
+
+    def to_hold(self, page):
+        page.clock.run_for(BOOT_IN_MS + 20)
+        self.assertEqual(self.phase(page), "hold")
+
+    def test_boot_screen_comes_first(self):
+        session = self.open_boot(["We own you."])
+        page = session.page
+        self.assert_only_screen(page, "boot-screen")
+        self.assertEqual(page.get_attribute("#boot-logo", "src"), LOGO)
+        self.assertEqual(page.get_attribute("#boot-logo", "alt"), "ComStar")
+        self.assertTrue(page.evaluate("[...document.querySelectorAll('.hud')]"
+                                      ".every((el) => getComputedStyle(el).visibility === 'hidden')"),
+                        "the header and footer show during the boot")
+        self.assert_clean(session)
+
+    def test_boot_runs_in_hold_out_then_select(self):
+        session = self.open_boot(["We own you."])
+        page = session.page
+        self.assertEqual(self.phase(page), "in")
+        durations = self.run_boot(page)
+        self.assertEqual(list(durations), ["in", "hold", "out"])
+        self.assertAlmostEqual(durations["in"], BOOT_IN_MS, delta=60)
+        self.assertAlmostEqual(durations["out"], BOOT_OUT_MS, delta=60)
+        self.assertGreaterEqual(durations["hold"], BOOT_MIN_HOLD_MS)
+        self.assertIsNone(self.phase(page))
+        self.assert_only_screen(page, "select-screen")
+        self.assert_clean(session)
+
+    def test_longer_lines_hold_longer(self):
+        holds = {}
+        for line in ("We own you.", BOOT_LINE_LONG):
+            session = self.open_boot([line])
+            holds[line] = self.run_boot(session.page)["hold"]
+            session.context.close()
+        self.assertGreater(holds[BOOT_LINE_LONG], holds["We own you."] + 1000)
+        self.assertLessEqual(holds[BOOT_LINE_LONG], BOOT_HOLD_LIMIT_MS + 60)
+
+    def test_line_is_split_around_the_tail(self):
+        cases = [
+            ("We own you.", "We own", "you."),
+            ("Redde Creditori Tuo, Fucko", "Redde Creditori", "Tuo, Fucko"),
+            ("Don't forget to pay your phone bill.", "Don't forget to pay", "your phone bill."),
+            ("WE | OWN YOU.", "WE", "OWN YOU."),
+            ("Single", "Single", ""),
+        ]
+        for line, left, right in cases:
+            with self.subTest(line):
+                session = self.open_boot([line])
+                page = session.page
+                self.to_hold(page)
+                # The paragraph only positions its halves, so its own box has no height.
+                self.assertTrue(page.is_visible("#boot-line-left"))
+                self.assertEqual(self.text_of(page, "#boot-line-left"), left)
+                self.assertEqual(self.text_of(page, "#boot-line-right"), right)
+                logo = page.locator("#boot-logo").bounding_box()
+                tail_left = logo["x"] + 0.466 * logo["width"]
+                tail_right = logo["x"] + 0.471 * logo["width"]
+                below_mark = logo["y"] + 0.8 * logo["height"]
+                halves = (("#boot-line-left", left), ("#boot-line-right", right))
+                for selector, text in halves:
+                    if not text:
+                        continue
+                    box = page.locator(selector).bounding_box()
+                    self.assertGreaterEqual(box["y"], below_mark, f"{selector} overlaps the mark")
+                    if selector.endswith("left"):
+                        self.assertLessEqual(box["x"] + box["width"], tail_left + 1)
+                    else:
+                        self.assertGreaterEqual(box["x"], tail_right - 1)
+                self.assert_clean(session)
+                session.context.close()
+
+    def test_line_is_one_of_the_boot_lines(self):
+        lines = ["Alpha line one", "Bravo line two", "Charlie line three"]
+        session = self.open_boot(lines)
+        page = session.page
+        shown = " ".join(filter(None, (self.text_of(page, "#boot-line-left"),
+                                       self.text_of(page, "#boot-line-right"))))
+        self.assertIn(shown, lines)
+        self.assert_clean(session)
+
+    def test_line_is_text_not_markup(self):
+        session = self.open_boot([f"Line {XSS_B} {XSS_IMG}"])
+        page = session.page
+        self.to_hold(page)
+        self.assertEqual(page.locator("[data-xss]").count(), 0)
+        self.assertIn("<b", self.text_of(page, "#boot-line"))
+        self.assert_clean(session)
+
+    def test_no_line_without_boot_lines(self):
+        for lines in (None, []):
+            with self.subTest(lines=lines):
+                session = self.open_boot(lines)
+                page = session.page
+                self.to_hold(page)
+                self.assertTrue(self.probe(page, "#boot-line")["none"], "#boot-line shows")
+                self.assert_clean(session)
+                session.context.close()
+
+    def test_line_uses_the_battletech_font(self):
+        session = self.open_boot(["We own you."])
+        page = session.page
+        self.to_hold(page)
+        family = page.eval_on_selector("#boot-line", "(el) => getComputedStyle(el).fontFamily")
+        self.assertTrue(family.startswith('"BattleTech Old Style"'), family)
+        self.assertTrue(self.eventually(page, """[...document.fonts].some((face) =>
+            face.family.replace(/"/g, "") === "BattleTech Old Style" && face.status === "loaded")"""),
+                        "the BattleTech font did not load")
+        self.assert_clean(session)
+
+    def assert_skip(self, session, act):
+        page = session.page
+        act(page)
+        page.clock.run_for(100)
+        self.assertEqual(self.stage(page), "select", "the boot was not skipped in 100 ms")
+        self.assert_only_screen(page, "select-screen")
+        self.assertEqual(page.input_value("#user-select"), "")
+        self.assertTrue(page.is_disabled("#user-confirm"))
+        self.assert_clean(session)
+
+    def test_key_skips_the_boot(self):
+        self.assert_skip(self.open_boot(["We own you."]), lambda page: page.keyboard.press("x"))
+
+    def test_click_skips_the_boot(self):
+        self.assert_skip(self.open_boot(["We own you."]),
+                         lambda page: page.mouse.click(640, 400))
+
+    def test_tap_skips_the_boot(self):
+        self.assert_skip(self.open_boot(["We own you."], touch=True),
+                         lambda page: page.touchscreen.tap(640, 400))
+
+    def test_reduced_motion_holds_without_flicker(self):
+        session = self.open_boot(["We own you."], reduced=True)
+        page = session.page
+        self.assertEqual(self.phase(page), "hold", "reduced motion should skip the flicker in")
+        self.assertTrue(page.is_visible("#boot-line-left"))
+        durations = self.run_boot(page)
+        self.assertEqual(list(durations), ["hold"])
+        self.assertGreaterEqual(durations["hold"], BOOT_MIN_HOLD_MS)
+        self.assert_clean(session)
+
+    def test_missing_logo_still_reaches_select(self):
+        session = self.open(copy.deepcopy(FIXTURE), missing=[f"**/{LOGO}"])
+        self.assert_only_screen(session.page, "select-screen")
+        self.assertEqual(session.errors, [], "uncaught page errors")
+
+    def test_invalid_content_skips_the_boot(self):
+        session = self.open(with_users(VALID_A, bootLines="nope"), wait="any")
+        self.assertEqual(self.stage(session.page), "error")
+        self.assert_only_screen(session.page, "error-screen")
+
+    def test_boot_layout_at_phone_and_desktop_sizes(self):
+        for width, height in ((375, 812), (1280, 800)):
+            with self.subTest(viewport=f"{width}x{height}"):
+                session = self.open_boot([BOOT_LINE_LONG], width=width, height=height)
+                page = session.page
+                self.to_hold(page)
+                scroll, inner = page.evaluate(
+                    "[document.documentElement.scrollWidth, window.innerWidth]")
+                self.assertLessEqual(scroll, inner, "horizontal scroll during the boot")
+                for selector in ("#boot-logo", "#boot-line-left", "#boot-line-right"):
+                    box = page.locator(selector).bounding_box()
+                    self.assertGreaterEqual(box["x"], 0, f"{selector} off the left edge")
+                    self.assertLessEqual(box["x"] + box["width"], width,
+                                         f"{selector} off the right edge")
+                self.assert_clean(session)
+                session.context.close()
 
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")
@@ -1591,7 +1816,7 @@ class KeyboardTests(BrowserTestCase):
 class DeploymentTests(BrowserTestCase):
     """R1, R3 and R21: the shipped content, from disk, under a subpath and at a site root."""
 
-    SUBPATH_FILES = {"", "index.html", "style.css", "chat.js", "content.js"}
+    SUBPATH_FILES = {"", "index.html", "style.css", "chat.js", "content.js", LOGO, FONT}
 
     def check_shipped_select(self, page):
         content = page.evaluate("window.CHAT_CONTENT")

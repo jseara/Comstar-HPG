@@ -13,7 +13,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
-<body data-stage="select">
+<body data-stage="boot">
   <div class="crt">
     <header class="hud hud-top">
       <div class="hud-row">
@@ -26,7 +26,17 @@
     </header>
 
     <main class="screens">
-      <section id="select-screen" class="screen panel" aria-labelledby="select-heading">
+      <!-- The boot screen is first in the markup and the only one shown, so nothing else flashes
+           on screen before chat.js runs. -->
+      <section id="boot-screen" class="screen" aria-label="ComStar">
+        <div id="boot-mark">
+          <img id="boot-logo" src="comstar-amber.webp" alt="ComStar" width="615" height="800">
+          <!-- One of content.js's bootLines, split either side of the logo's tail. -->
+          <p id="boot-line" hidden><span id="boot-line-left"></span><span id="boot-line-right"></span></p>
+        </div>
+      </section>
+
+      <section id="select-screen" class="screen panel" aria-labelledby="select-heading" hidden>
         <h2 id="select-heading" class="panel-title">IDENTIFICATION REQUIRED</h2>
         <p class="readout">THIS STATION IS HOLDING SEALED TRAFFIC FOR A NAMED RECIPIENT. STATE YOUR NAME TO OPEN THE CHANNEL.</p>
         <div class="field">
