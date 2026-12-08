@@ -37,7 +37,7 @@ window.CHAT_CONTENT = {
   declineLabel: "DECLINE",
   bootLines: [
     "Comcast ain't got nothing on us!",
-    "Courtesy of your friendly neighborhood telecom company.",
+    "Your friendly neighborhood telecom company.",
     "We own you.",
     "Don't forget to pay your phone bill.",
     "Redde Creditori Tuo, Fucko",
