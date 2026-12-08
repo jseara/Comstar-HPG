@@ -1247,6 +1247,22 @@ class AnimationTests(BrowserTestCase):
     def test_space_on_confirm_does_not_skip(self):
         self.confirm_with_key("Space")
 
+    def test_held_enter_on_confirm_does_not_skip(self):
+        session = self.open(FIXTURE)
+        page = session.page
+        page.select_option("#user-select", "alpha")
+        page.focus("#user-confirm")
+        # Playwright marks every keyboard.down after the first as a repeat, as a held key is.
+        page.keyboard.down("Enter")
+        page.clock.run_for(50)
+        self.assertEqual(self.stage(page), "animation", "Enter did not activate confirm")
+        page.keyboard.down("Enter")
+        page.keyboard.down("Enter")
+        page.clock.run_for(100)
+        self.assertEqual(self.stage(page), "animation", "a held Enter skipped the animation")
+        page.keyboard.up("Enter")
+        self.assert_clean(session)
+
     def test_animation_shows_the_name_from_the_start(self):
         session = self.open(FIXTURE)
         page = session.page

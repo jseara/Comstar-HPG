@@ -248,7 +248,9 @@
       $("#animation-user").textContent = visitor.name;
       setStage("animation");
       let stop = null;
-      const finish = () => {
+      const finish = (event) => {
+        // Holding the Enter that confirmed the name auto-repeats it; only a fresh press skips.
+        if (event?.repeat) return;
         if (stageOf() !== "animation") return;
         for (const type of SKIP_EVENTS) document.removeEventListener(type, finish);
         if (typeof stop === "function") stop();
@@ -291,10 +293,11 @@
     syncConfirm();
 
     confirmButton.addEventListener("click", (event) => {
+      // Without this, the confirming click, or a repeat from a held Enter, would bubble into
+      // the skip listeners added next.
+      event.stopPropagation();
       const user = content.users.find((candidate) => candidate.id === select.value);
       if (!user || stageOf() !== "select") return;
-      // Without this, the confirming click would bubble into the skip listeners added next.
-      event.stopPropagation();
       visitor = user;
       playAnimation();
     });
