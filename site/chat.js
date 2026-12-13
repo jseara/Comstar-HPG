@@ -24,6 +24,27 @@
   const BOOT_HOLD_PER_CHAR_MS = 60;
   const BOOT_HOLD_LIMIT_MS = 5000;
   const BOOT_LOAD_LIMIT_MS = 1500;
+  // Transcription: how long a message holds as Japanese before it turns into English, the
+  // chance each character of it changes on a tick, so the gibberish shimmers at about four
+  // changes a second instead of strobing, and the share of hiragana among the kanji. Real
+  // Japanese has more kana than that; this keeps it mostly kanji but still reading as Japanese.
+  const TRANSCRIBE_HOLD_MS = 600;
+  const SCRAMBLE_CHANCE = 0.08;
+  const HIRAGANA_SHARE = 0.25;
+  // Common kanji taught in the first school years, so every system font with Japanese has
+  // them. Picked at random they read as gibberish.
+  const KANJI = Array.from("右雨円王音下火花貝学気九休玉金空月犬見五口校左山子四糸字耳七車手出女"
+    + "小上森水正生青夕石赤千川先早草足村大男竹中虫町天田土日年白百文木本名目立力林六引羽雲園遠何"
+    + "科夏家歌画回会海絵外角楽活間丸岩顔汽記帰弓牛魚京強教近兄形計元言原戸古午後語工公広交光考行"
+    + "高黄合谷国黒今才細作算止市矢姉思紙寺自時室社弱首秋週春書少場色食心新親図数西声星晴切雪船線"
+    + "前組走多太体台地池知茶昼長鳥朝直通弟店点電刀冬当東答頭同道読内南肉馬売買麦半番父風分聞米歩"
+    + "母方北毎妹万明鳴毛門夜野友用曜来里理話");
+  // The hiragana that sit between kanji most in real text: particles and verb endings.
+  const HIRAGANA = Array.from("のにはをがでとたてしいるかなれりもくっうすまよあ");
+  // Punctuation that ends an English clause shows as its Japanese counterpart in the same place.
+  const MARKS = { ".": "。", ",": "、", ";": "、", ":": "、", "!": "！", "?": "？" };
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const scramble = () => pick(Math.random() < HIRAGANA_SHARE ? HIRAGANA : KANJI);
 
   const SCREENS = {
     boot: "boot-screen",
@@ -115,6 +136,8 @@
   const isText = (value) => typeof value === "string" && value.length > 0;
   // Spreading turns holes in a sparse array into undefined, so they fail the check.
   const isTextList = (value) => Array.isArray(value) && [...value].every(isText);
+  // A path inside site/: no scheme and no leading slash, so it works from disk and under a subpath.
+  const isRelativePath = (value) => isText(value) && !/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[\\/]/.test(value);
 
   // Returns a description of the first problem found, or "" when the content is usable.
   const validate = (content) => {
@@ -146,6 +169,12 @@
       if (animation !== undefined && !(typeof animation === "string" && Object.hasOwn(ANIMATIONS, animation))) {
         return `${at}.animation names no registered animation: "${String(animation)}".`;
       }
+      if (user.icon !== undefined && !isRelativePath(user.icon)) {
+        return `${at}.icon must be a path inside site/, such as "icons/serpent-shield-crt.webp".`;
+      }
+      if (user.transcribe !== undefined && typeof user.transcribe !== "boolean") {
+        return `${at}.transcribe must be true or false.`;
+      }
     }
     return "";
   };
@@ -164,32 +193,16 @@
     return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
   };
 
-  // Splits a boot line either side of the logo's tail: at a "|" if the owner placed one,
-  // otherwise at the space nearest the middle. A line without spaces sits left of the tail.
-  const splitLine = (line) => {
-    const bar = line.indexOf("|");
-    if (bar !== -1) return [line.slice(0, bar).trim(), line.slice(bar + 1).trim()];
-    const middle = line.length / 2;
-    let split = -1;
-    for (let index = line.indexOf(" "); index !== -1; index = line.indexOf(" ", index + 1)) {
-      if (split === -1 || Math.abs(index - middle) < Math.abs(split - middle)) split = index;
-    }
-    return split === -1 ? [line, ""] : [line.slice(0, split).trim(), line.slice(split + 1).trim()];
-  };
-
-  // The ComStar logo opens out of a beam, holds with a boot line picked at random, then
-  // collapses like a tube switching off, and onDone shows the select screen. Any key, click or
-  // tap skips it. It waits for the logo to load so the flicker is not spent on an empty
+  // The ComStar logo opens out of a beam, holds with a boot line picked at random under it,
+  // then collapses like a tube switching off, and onDone shows the select screen. Any key, click
+  // or tap skips it. It waits for the logo to load so the flicker is not spent on an empty
   // screen, but never for long. body[data-boot] names the phase the CSS animates.
   const boot = (lines, onDone) => {
     const line = lines.length > 0 ? lines[Math.floor(Math.random() * lines.length)] : "";
-    const [left, right] = splitLine(line);
-    $("#boot-line-left").textContent = left;
-    $("#boot-line-right").textContent = right;
+    $("#boot-line").textContent = line;
     $("#boot-line").hidden = line === "";
-    const readable = line.replace("|", "").length;
     const hold = line === "" ? BOOT_HOLD_MS
-      : Math.min(BOOT_HOLD_LIMIT_MS, Math.max(BOOT_HOLD_MS, 1000 + readable * BOOT_HOLD_PER_CHAR_MS));
+      : Math.min(BOOT_HOLD_LIMIT_MS, Math.max(BOOT_HOLD_MS, 1000 + line.length * BOOT_HOLD_PER_CHAR_MS));
 
     let timer = null;
     let finished = false;
@@ -270,28 +283,118 @@
       return { message, body, output };
     };
 
+    // Lays scrambled Japanese over the room the rest of a message will take. The English still
+    // to come sits in .pending, laid out but unseen, so the message has its full size from the
+    // start and never changes height. Over each line of it goes a solid run of kanji and kana,
+    // as long as the English on that line, on a grid of whole characters from the left edge, so
+    // each one stays put until the English reaches it. Punctuation that ends an English clause
+    // shows as 。 or 、 where it is. draw(count) redraws with the first count characters done.
+    const transcriber = (body, characters) => {
+      const pending = make("span", "pending", characters.join(""));
+      const cipher = make("div", "cipher");
+      cipher.lang = "ja";
+      pending.setAttribute("aria-hidden", "true");
+      cipher.setAttribute("aria-hidden", "true");
+      body.append(pending, cipher);
+      // Where each character starts in the string, for ranges over the pending text.
+      const offsets = [0];
+      characters.forEach((character, index) => offsets.push(offsets[index] + character.length));
+      const marks = characters.flatMap((character, index) => {
+        const next = characters[index + 1];
+        return MARKS[character] && (next === undefined || /\s/.test(next)) ? [index] : [];
+      });
+      // A character for each column of each line, kept between draws so the grid holds still.
+      const grid = new Map();
+      let width = 0;
+
+      const draw = (count) => {
+        pending.textContent = characters.slice(count).join("");
+        const text = pending.firstChild;
+        if (!text) {
+          cipher.replaceChildren();
+          return;
+        }
+        // Every character of a Japanese font is an em wide, but measure rather than assume.
+        if (!width) {
+          const probe = make("span", "cipher-line", KANJI.join("") + HIRAGANA.join("") + "。、！？");
+          cipher.append(probe);
+          width = probe.getBoundingClientRect().width / Array.from(probe.textContent).length;
+          probe.remove();
+        }
+        const origin = cipher.getBoundingClientRect();
+        const leading = parseFloat(getComputedStyle(pending).lineHeight);
+        const columns = Math.floor(origin.width / width);
+        const rowOf = (rect) => Math.floor((rect.top + rect.height / 2 - origin.top) / leading);
+        const placed = new Map();
+        for (const index of marks) {
+          if (index < count) continue;
+          const range = document.createRange();
+          range.setStart(text, offsets[index] - offsets[count]);
+          range.setEnd(text, offsets[index + 1] - offsets[count]);
+          const rect = range.getBoundingClientRect();
+          const column = Math.floor((rect.left + rect.width / 2 - origin.left) / width);
+          placed.set(rowOf(rect), [...(placed.get(rowOf(rect)) ?? []), [column, MARKS[characters[index]]]]);
+        }
+        const lines = [];
+        for (const rect of pending.getClientRects()) {
+          const row = rowOf(rect);
+          const from = Math.ceil((rect.left - origin.left) / width - 0.01);
+          const to = Math.min(columns, Math.round((rect.right - origin.left) / width));
+          if (to <= from) continue;
+          if (!grid.has(row)) grid.set(row, []);
+          const cells = grid.get(row);
+          const glyphs = [];
+          for (let column = from; column < to; column++) {
+            if (cells[column] === undefined || Math.random() < SCRAMBLE_CHANCE) cells[column] = scramble();
+            glyphs.push(cells[column]);
+          }
+          for (const [column, mark] of placed.get(row) ?? []) {
+            glyphs[Math.min(Math.max(column, from), to - 1) - from] = mark;
+          }
+          const line = make("span", "cipher-line", glyphs.join(""));
+          line.style.left = `${from * width}px`;
+          line.style.top = `${rect.top + rect.height / 2 - origin.top - leading / 2}px`;
+          lines.push(line);
+        }
+        cipher.replaceChildren(...lines);
+      };
+
+      return { draw, remove: () => { pending.remove(); cipher.remove(); } };
+    };
+
+    // Writes an incoming message out a character every CHAR_MS. Normally it types behind a
+    // cursor. For a visitor with transcribe: true, the whole message first shows as scrambled
+    // Japanese, holds, then turns into English from the left while the rest keeps scrambling.
+    // Either way .text holds only English, a growing start of the message, and the cursor or
+    // Japanese trailing it are hidden from screen readers.
     const typeOut = (text, onComplete) => {
       if (reducedMotion()) {
         post(buildMessage("remote", labels.sender, text).message);
         onComplete();
         return;
       }
+      const characters = Array.from(text);
       const { message, body, output } = buildMessage("remote", labels.sender, "");
-      const cursor = make("span", "cursor");
-      cursor.setAttribute("aria-hidden", "true");
-      body.append(cursor);
+      const cipher = visitor.transcribe === true ? transcriber(body, characters) : null;
+      const cursor = cipher ? null : make("span", "cursor");
+      if (cursor) {
+        cursor.setAttribute("aria-hidden", "true");
+        body.append(cursor);
+      }
       // Screen readers hear the finished message instead of every character.
       log.setAttribute("aria-busy", "true");
       post(message);
-      const characters = Array.from(text);
-      const started = performance.now();
+      cipher?.draw(0);
+      const started = performance.now() + (cipher ? TRANSCRIBE_HOLD_MS : 0);
       const timer = setInterval(() => {
-        const count = Math.min(characters.length, Math.floor((performance.now() - started) / CHAR_MS));
+        const count = Math.max(0, Math.min(characters.length, Math.floor((performance.now() - started) / CHAR_MS)));
         output.textContent = characters.slice(0, count).join("");
+        cipher?.draw(count);
         scrollLog();
         if (count === characters.length) {
           clearInterval(timer);
-          cursor.remove();
+          cursor?.remove();
+          cipher?.remove();
           log.setAttribute("aria-busy", "false");
           onComplete();
         }
@@ -320,6 +423,23 @@
         setStage("choice");
         scrollLog();
       });
+    };
+
+    // Loads the visitor's icon during the animation. The slot shows only once the image has
+    // loaded, so a visitor without an icon, or with a path that does not resolve, gets the
+    // full-width log instead of an empty frame.
+    const loadIcon = () => {
+      const slot = $("#chat-icon-slot");
+      const icon = $("#chat-icon");
+      slot.hidden = true;
+      if (visitor.icon === undefined) return;
+      icon.addEventListener("load", () => {
+        slot.hidden = false;
+      }, { once: true });
+      icon.addEventListener("error", () => {
+        console.warn(`The icon for ${visitor.id} did not load: ${visitor.icon}`);
+      }, { once: true });
+      icon.src = visitor.icon;
     };
 
     const playAnimation = () => {
@@ -379,6 +499,7 @@
       const user = content.users.find((candidate) => candidate.id === select.value);
       if (!user || stageOf() !== "select") return;
       visitor = user;
+      loadIcon();
       playAnimation();
     });
     accept.addEventListener("click", () => choose("accept", labels.acceptLabel));
@@ -387,26 +508,20 @@
     boot(content.bootLines ?? [], () => setStage("select"));
   };
 
-  const start = () => {
-    const now = new Date();
-    // An in-universe date: the same day, one thousand years on.
-    $("#hpg-date").textContent = `${now.getFullYear() + 1000}.${pad(now.getMonth() + 1)}.${pad(now.getDate())}`;
-
-    let content;
-    let problem;
-    try {
-      content = window.CHAT_CONTENT;
-      problem = validate(content);
-    } catch {
-      problem = "CHAT_CONTENT could not be read.";
-    }
-    if (problem) {
-      $("#error-detail").textContent = problem;
-      setStage("error");
-      return;
-    }
+  // Check content.js, then run the page or show what to fix. The HUD date is the one written in
+  // index.html; nothing here changes it.
+  let content;
+  let problem;
+  try {
+    content = window.CHAT_CONTENT;
+    problem = validate(content);
+  } catch {
+    problem = "CHAT_CONTENT could not be read.";
+  }
+  if (problem) {
+    $("#error-detail").textContent = problem;
+    setStage("error");
+  } else {
     run(content);
-  };
-
-  start();
+  }
 })();

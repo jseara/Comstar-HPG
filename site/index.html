@@ -18,9 +18,9 @@
     <header class="hud hud-top">
       <div class="hud-row">
         <span class="hud-seg"><span class="led" aria-hidden="true"></span>COMSTAR HPG NET</span>
-        <span class="hud-seg">NODE 0417-SIGMA</span>
-        <span class="hud-seg">CH 07 // PRIORITY ALPHA</span>
-        <span class="hud-seg">DATE <span id="hpg-date">3026.01.01</span></span>
+        <!--<span class="hud-seg">NODE 0417-SIGMA</span>
+        <span class="hud-seg">CH 07 // PRIORITY ALPHA</span> -->
+        <span class="hud-seg">DATE <span id="hpg-date">3050.02.09</span></span>
       </div>
       <h1 id="site-title">HPG TERMINAL</h1>
     </header>
@@ -31,8 +31,8 @@
       <section id="boot-screen" class="screen" aria-label="ComStar">
         <div id="boot-mark">
           <img id="boot-logo" src="comstar-amber.webp" alt="ComStar" width="615" height="800">
-          <!-- One of content.js's bootLines, split either side of the logo's tail. -->
-          <p id="boot-line" hidden><span id="boot-line-left"></span><span id="boot-line-right"></span></p>
+          <!-- One of content.js's bootLines, under the logo. -->
+          <p id="boot-line" hidden></p>
         </div>
       </section>
 
@@ -61,7 +61,13 @@
       <section id="chat-screen" class="screen panel" aria-labelledby="chat-heading" hidden>
         <h2 id="chat-heading" class="panel-title">SECURE CHANNEL</h2>
         <p class="target">RECIPIENT <span id="chat-user"></span></p>
-        <div id="chat-log" role="log" aria-live="polite"></div>
+        <div class="chat-body">
+          <!-- The visitor's icon from content.js, shown once it loads; hidden for visitors without one. -->
+          <div id="chat-icon-slot" hidden>
+            <img id="chat-icon" alt="">
+          </div>
+          <div id="chat-log" role="log" aria-live="polite"></div>
+        </div>
         <div id="choices" hidden>
           <button id="choice-accept" class="cmd" type="button" disabled>ACCEPT</button>
           <button id="choice-decline" class="cmd" type="button" disabled>DECLINE</button>

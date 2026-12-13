@@ -1,12 +1,14 @@
 """Tests for the BattleTech chat page in site/ and the files that publish it.
 
-Static checks cover the site/ file layout, how index.html loads its files, the schema comment in
-site/content.js, the GitHub Pages workflow (read as text), the README, and the git freeze against
-the base commit. Browser checks drive the page in headless Chromium through Playwright, served
-under /battletech-chat/ as on GitHub Pages, from a site root, and opened from disk. They cover the
-DOM and stage contract: content validation and the error screen, the select screen, the uplink
-animation, the typewriter chat log, the choice buttons, text rendering, auto-scroll, theme
-properties, responsive layout, keyboard use, reduced motion and runtime requests.
+Static checks cover the site/ file layout and the visitor icons, how index.html loads its files,
+the schema comment in site/content.js, the GitHub Pages workflow (read as text), the README, and
+the git freeze against the base commit. Browser checks drive the page in headless Chromium through
+Playwright, served under /battletech-chat/ as on GitHub Pages, from a site root, and opened from
+disk. They cover the DOM and stage contract: content validation and the error screen, the boot
+screen and its line under the logo, the header date from index.html, the select screen, the
+uplink animation, the typewriter chat log, the Japanese transcription, visitor icons, the choice
+buttons, text rendering, auto-scroll, theme properties, responsive layout, keyboard use, reduced
+motion and runtime requests.
 
 Every duration, rate and gap is measured on Playwright's fake clock (page.clock), so there are no
 wall-clock timing thresholds. Real time is only used as a generous upper bound while waiting.
@@ -47,8 +49,15 @@ BROWSER_CHANNEL = "chromium"
 LOGO = "comstar-amber.webp"
 FONT = "battletecholdstyle_211102.ttf"
 SITE_FILES = {"index.html", "style.css", "chat.js", "content.js", LOGO, FONT}
-# The boot screen's logo and font are the only image and font files allowed.
-SITE_ASSETS = {f"site/{LOGO}", f"site/{FONT}"}
+# Visitor icons live in site/icons/, the only folder in site/. These three ship; the owner may
+# add more, so ICONS is every WebP there.
+SHIPPED_ICONS = {"serpent-shield-crt.webp", "dragon-crt.webp", "fist-sword-crt.webp"}
+ICONS = {p.name for p in (SITE / "icons").glob("*.webp")}
+ICON_PATHS = {f"icons/{name}" for name in ICONS}
+# The boot screen's logo and font and the visitor icons are the only image and font files
+# allowed in the site. art/ holds the full-size artwork the logo and icons were made from.
+SITE_ASSETS = {f"site/{LOGO}", f"site/{FONT}"} | {f"site/{path}" for path in ICON_PATHS}
+ART_PREFIX = "art/"
 ALLOWED_CHANGES = {
     "site/index.html",
     "site/style.css",
@@ -56,6 +65,7 @@ ALLOWED_CHANGES = {
     "site/content.js",
     f"site/{LOGO}",
     f"site/{FONT}",
+    *SITE_ASSETS,
     ".github/workflows/pages.yml",
     "README.md",
     "tests/__init__.py",
@@ -179,6 +189,35 @@ VALID_A = {"id": "able", "name": "Able", "intro": ["Intro a."], "accept": ["Acc 
 VALID_B = {"id": "baker", "name": "Baker", "intro": ["Intro b."], "accept": ["Acc b."],
            "decline": ["Dec b."]}
 
+# Icons: one per visitor, a visitor without one, and one whose image is not there.
+SHIELD_ICON = "icons/serpent-shield-crt.webp"
+DRAGON_ICON = "icons/dragon-crt.webp"
+SHIELD_USER = dict(ALPHA, id="shield", name="Shield Bearer", icon=SHIELD_ICON)
+DRAGON_USER = dict(GAMMA, id="dragon", name="Dragon Holder", icon=DRAGON_ICON)
+BROKEN_ICON_USER = dict(GAMMA, id="broken", name="Broken Icon", icon="icons/no-such-icon.webp")
+ICON_FIXTURE = {"users": [SHIELD_USER, DRAGON_USER, GAMMA, BROKEN_ICON_USER]}
+LONG_ICON_FIXTURE = {"users": [dict(LONG_USER, icon=SHIELD_ICON)]}
+# The logo's top sits this far into the icon, so the icon starts that much above the line.
+ICON_MARGIN = 0.125
+ICON_SLOT_MAX_PX = 136
+
+# Transcription: the English arrives as scrambled Japanese first. CIPHER_TEXT ends two clauses
+# with a full stop and one with a comma, so its Japanese shows two 。 and one 、.
+CIPHER_TEXT = "Hold position. Await orders, then report to the relay station at once."
+TRANSCRIBER = {
+    "id": "cipher",
+    "name": "Cipher Clerk",
+    "transcribe": True,
+    "intro": [CIPHER_TEXT, "Second line of traffic\nwith a break in it."],
+    "accept": ["Accept traffic, decoded."],
+    "decline": ["Decline traffic."],
+}
+TRANSCRIBE_FIXTURE = {"users": [TRANSCRIBER, ALPHA]}
+TRANSCRIBE_HOLD_MS = 600
+KANJI_RE = re.compile(r"[一-鿿]")
+HIRAGANA_RE = re.compile(r"[ぁ-ゟ]")
+JAPANESE_RE = re.compile(r"[一-鿿ぁ-ゟ、。！？]+")
+
 # Marks a session that uses site/content.js as shipped instead of a fixture.
 SHIPPED = object()
 
@@ -205,7 +244,7 @@ OBSERVER_JS = """
       disabled: Boolean(el.disabled) };
   };
   const screens = () => Object.fromEntries(SCREENS.map((id) => [id, probe(`#${id}`)]));
-  const log = { stages: [], messages: [], probe, screens };
+  const log = { stages: [], messages: [], probe, screens, ciphered: false };
   window.__chatTest = log;
   let lastStage = null;
   const scan = (mutations = []) => {
@@ -226,6 +265,8 @@ OBSERVER_JS = """
         log.stages.push(snap);
       });
     }
+    // Notes whether scrambled Japanese ever showed, for visitors who should never see it.
+    if (document.querySelector("#chat-log .cipher")) log.ciphered = true;
     // Records are keyed by position so a log that is rebuilt is still followed correctly.
     const items = document.querySelectorAll("#chat-log .message");
     items.forEach((el, index) => {
@@ -337,6 +378,81 @@ THEME_JS = """() => {
 }"""
 
 
+ICON_JS = """() => {
+  const box = (selector) => {
+    const el = document.querySelector(selector);
+    if (!el || el.closest("[hidden]")) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  };
+  const icon = document.querySelector("#chat-icon");
+  const systems = document.querySelectorAll("#chat-log .system");
+  return {
+    slotHidden: document.querySelector("#chat-icon-slot").hidden,
+    src: icon.getAttribute("src"),
+    alt: icon.getAttribute("alt"),
+    loaded: icon.complete && icon.naturalWidth > 0,
+    failed: icon.complete && Boolean(icon.getAttribute("src")) && icon.naturalWidth === 0,
+    icon: box("#chat-icon"),
+    log: box("#chat-log"),
+    row: box(".chat-body"),
+    channelOpen: systems.length ? (() => {
+      const r = systems[0].getBoundingClientRect();
+      return { y: r.y, height: r.height, text: systems[0].textContent };
+    })() : null,
+  };
+}"""
+
+# Every shipped icon, decoded: whether each corner is see-through and how opaque the logo gets.
+ICON_PIXELS_JS = """async (paths) => {
+  const results = {};
+  for (const path of paths) {
+    const image = new Image();
+    image.src = path;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const alpha = (x, y) => data[(y * canvas.width + x) * 4 + 3];
+    const w = canvas.width - 1;
+    const h = canvas.height - 1;
+    let most = 0;
+    for (let i = 3; i < data.length; i += 4) most = Math.max(most, data[i]);
+    results[path] = { corners: [alpha(0, 0), alpha(w, 0), alpha(0, h), alpha(w, h)], most };
+  }
+  return results;
+}"""
+
+# The newest message while it is transcribed: its English, the hidden rest, the Japanese over
+# it, and where each sits.
+TRANSCRIPTION_JS = """() => {
+  const messages = document.querySelectorAll("#chat-log .message");
+  const body = messages.length ? messages[messages.length - 1].querySelector(".body") : null;
+  if (!body) return null;
+  const box = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+  const text = body.querySelector(".text");
+  const pending = body.querySelector(".pending");
+  const cipher = body.querySelector(".cipher");
+  return {
+    count: messages.length,
+    body: box(body.getBoundingClientRect()),
+    text: text.textContent,
+    textRects: Array.from(text.getClientRects()).filter((r) => r.width > 0).map(box),
+    pending: pending && { text: pending.textContent,
+      hidden: getComputedStyle(pending).visibility === "hidden",
+      ariaHidden: pending.getAttribute("aria-hidden") },
+    cipher: cipher && { lang: cipher.lang, ariaHidden: cipher.getAttribute("aria-hidden"),
+      lines: Array.from(cipher.children).map((line) => ({ text: line.textContent,
+        ...box(line.getBoundingClientRect()) })) },
+    cursor: Boolean(body.querySelector(".cursor")),
+    busy: document.querySelector("#chat-log").getAttribute("aria-busy"),
+  };
+}"""
+
+
 def content_script(content):
     return f"window.CHAT_CONTENT = {json.dumps(content)};"
 
@@ -435,6 +551,13 @@ def parse_index():
     return collector.tags
 
 
+def index_date():
+    """The date written into index.html's header, which the page shows as it is."""
+    text = (SITE / "index.html").read_text(encoding="utf-8")
+    match = re.search(r'<span id="hpg-date">([^<]*)</span>', text)
+    return match.group(1) if match else None
+
+
 def strip_dot(path):
     return path[2:] if path.startswith("./") else path
 
@@ -445,9 +568,32 @@ class SiteFileTests(unittest.TestCase):
     def test_site_holds_exactly_its_files(self):
         self.assertTrue(SITE.is_dir(), "site/ is missing")
         entries = {p.name for p in SITE.iterdir() if p.name != ".DS_Store"}
-        self.assertEqual(entries, SITE_FILES)
+        self.assertEqual(entries, SITE_FILES | {"icons"})
         for name in SITE_FILES:
             self.assertTrue((SITE / name).is_file(), f"site/{name} is not a file")
+        icons = SITE / "icons"
+        self.assertTrue(icons.is_dir(), "site/icons is not a folder")
+        entries = {p.name for p in icons.iterdir() if p.name != ".DS_Store"}
+        self.assertEqual(entries, ICONS, "site/icons/ may hold only .webp icons")
+        self.assertLessEqual(SHIPPED_ICONS, ICONS, "a shipped icon is missing")
+        for name in ICONS:
+            self.assertTrue((icons / name).is_file(), f"site/icons/{name} is not a file")
+
+    def test_icons_are_transparent_webp_of_a_sensible_size(self):
+        # An extended WebP header (VP8X) gives the canvas size and says whether there is alpha.
+        for name in sorted(ICONS):
+            with self.subTest(name):
+                data = (SITE / "icons" / name).read_bytes()
+                self.assertEqual((data[:4], data[8:12], data[12:16]), (b"RIFF", b"WEBP", b"VP8X"),
+                                 "not an extended WebP")
+                self.assertTrue(data[20] & 0x10, "no alpha channel, so no transparent background")
+                width = 1 + int.from_bytes(data[24:27], "little")
+                height = 1 + int.from_bytes(data[27:30], "little")
+                if name in SHIPPED_ICONS:
+                    self.assertEqual(width, height, "the shipped icons are square to line up")
+                # The slot is at most 136 px wide; much bigger only costs visitors download time.
+                self.assertTrue(136 <= max(width, height) <= 640, f"{width}x{height} px")
+                self.assertLessEqual(len(data), 100_000, "icon file is over 100 KB")
 
     def test_no_build_tooling_or_other_fonts_and_images(self):
         self.assertTrue(SITE.is_dir(), "site/ is missing")
@@ -460,6 +606,9 @@ class SiteFileTests(unittest.TestCase):
             name = parts[-1].lower()
             self.assertFalse(TOOLING_NAMES & set(parts), f"build tooling file: {path}")
             if path in SITE_ASSETS:
+                continue
+            if path.startswith(ART_PREFIX):
+                self.assertNotIn(Path(name).suffix, FONT_SUFFIXES, f"font file: {path}")
                 continue
             self.assertNotIn(Path(name).suffix, FONT_SUFFIXES, f"font file: {path}")
             self.assertNotIn(Path(name).suffix, IMAGE_SUFFIXES, f"image file: {path}")
@@ -534,11 +683,14 @@ class ContentFileTests(unittest.TestCase):
         header = text[: match.start()]
         self.assertTrue(header.lstrip().startswith(("//", "/*")),
                         "content.js must open with a comment")
-        for field in ("title", "sender", "acceptLabel", "declineLabel", "users", "id", "name",
-                      "intro", "accept", "decline", "animation"):
+        for field in ("title", "sender", "acceptLabel", "declineLabel", "bootLines", "users", "id",
+                      "name", "intro", "accept", "decline", "animation", "icon", "transcribe"):
             self.assertRegex(header, rf"\b{field}\b", f"schema comment does not mention {field}")
         for default in (DEFAULT_TITLE, DEFAULT_SENDER, DEFAULT_ACCEPT, DEFAULT_DECLINE, "uplink"):
             self.assertIn(default, header, f"schema comment does not give default {default!r}")
+        # The owner picks icons from the comment, so it must name every one that ships.
+        for name in SHIPPED_ICONS:
+            self.assertIn(f"icons/{name}", header, f"schema comment does not list {name}")
 
 
 class WorkflowTests(unittest.TestCase):
@@ -766,7 +918,7 @@ class GitFreezeTests(unittest.TestCase):
         # Without --no-renames a renamed base file would be listed only under its new name.
         result = git("diff", "--name-only", "--no-renames", BASE_COMMIT)
         self.assertEqual(result.returncode, 0, result.stderr)
-        changes = set(result.stdout.splitlines())
+        changes = {path for path in result.stdout.splitlines() if not path.startswith(ART_PREFIX)}
         self.assertNotIn(".gitignore", changes)
         self.assertEqual(changes - ALLOWED_CHANGES, set())
 
@@ -790,6 +942,10 @@ class BrowserTestCase(unittest.TestCase):
             for name in sorted(SITE_FILES):
                 shutil.copyfile(SITE / name, served / name)
                 shutil.copyfile(SITE / name, cls.tmp / name)
+            for folder in (served, cls.tmp):
+                (folder / "icons").mkdir()
+                for name in sorted(ICONS):
+                    shutil.copyfile(SITE / "icons" / name, folder / "icons" / name)
             handler = functools.partial(QuietHandler, directory=str(cls.tmp))
             cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
             threading.Thread(target=cls.server.serve_forever, daemon=True).start()
@@ -813,11 +969,12 @@ class BrowserTestCase(unittest.TestCase):
             shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def open(self, content=FIXTURE, *, url=None, width=1280, height=800, reduced=False,
-             touch=False, wait="select", missing=()):
+             touch=False, wait="select", missing=(), html=None):
         """Opens the page with the fake clock paused and collectors attached.
 
         content is a dict written as window.CHAT_CONTENT, a raw script string, None for a 404,
         or SHIPPED to keep site/content.js. missing lists URL globs answered with a 404.
+        html, if given, is served as the page in place of index.html.
         wait="select" runs the fake clock through the boot screen.
         """
         context = self.browser.new_context(
@@ -851,6 +1008,9 @@ class BrowserTestCase(unittest.TestCase):
                 status=200, content_type="text/javascript", body=body))
         for pattern in missing:
             page.route(pattern, lambda route: route.fulfill(status=404, body="missing"))
+        if html is not None:
+            page.route(url or f"{self.origin}/battletech-chat/", lambda route: route.fulfill(
+                status=200, content_type="text/html", body=html))
         page.add_init_script(OBSERVER_JS)
         page.clock.install(time=CLOCK_START)
         page.clock.pause_at(CLOCK_START + datetime.timedelta(seconds=10))
@@ -1118,6 +1278,28 @@ class ValidationTests(BrowserTestCase):
              ["users[1].animation"]),
             ("empty animation", with_users(changed(VALID_A, animation=""), VALID_B),
              ["users[0].animation"]),
+            ("icon empty", with_users(VALID_A, changed(VALID_B, icon="")), ["users[1].icon"]),
+            ("icon number", with_users(changed(VALID_A, icon=3), VALID_B), ["users[0].icon"]),
+            ("icon list", with_users(VALID_A, changed(VALID_B, icon=["icons/dragon-crt.webp"])),
+             ["users[1].icon"]),
+            ("icon absolute path", with_users(changed(VALID_A, icon="/icons/dragon-crt.webp")),
+             ["users[0].icon"]),
+            ("icon backslash path", with_users(changed(VALID_A, icon="\\icons\\dragon.webp")),
+             ["users[0].icon"]),
+            ("icon web address", with_users(VALID_A, changed(
+                VALID_B, icon="https://example.com/dragon.webp")), ["users[1].icon"]),
+            ("icon protocol-relative", with_users(changed(
+                VALID_A, icon="//example.com/dragon.webp")), ["users[0].icon"]),
+            ("icon data URI", with_users(changed(VALID_A, icon="data:image/webp;base64,AAAA")),
+             ["users[0].icon"]),
+            ("icon script", with_users(changed(VALID_A, icon="javascript:alert(1)")),
+             ["users[0].icon"]),
+            ("transcribe string", with_users(VALID_A, changed(VALID_B, transcribe="yes")),
+             ["users[1].transcribe"]),
+            ("transcribe number", with_users(changed(VALID_A, transcribe=1), VALID_B),
+             ["users[0].transcribe"]),
+            ("transcribe null", with_users(changed(VALID_A, transcribe=None)),
+             ["users[0].transcribe"]),
             ("missing content.js", None, ["CHAT_CONTENT"]),
             ("content.js sets nothing", "// nothing here\n", ["CHAT_CONTENT"]),
             ("CHAT_CONTENT number", "window.CHAT_CONTENT = 42;", ["CHAT_CONTENT"]),
@@ -1147,9 +1329,17 @@ class ValidationTests(BrowserTestCase):
         self.assert_only_screen(session.page, "select-screen")
         self.assert_clean(session)
 
+    def test_valid_icon_and_transcribe_values_are_accepted(self):
+        content = with_users(changed(VALID_A, icon="icons/dragon-crt.webp", transcribe=True),
+                             changed(VALID_B, icon="./icons/fist-sword-crt.webp",
+                                     transcribe=False))
+        session = self.open(content)
+        self.assert_only_screen(session.page, "select-screen")
+        self.assert_clean(session)
+
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")
 class BootTests(BrowserTestCase):
-    """The ComStar boot screen: logo, boot line around the tail, phases, skipping."""
+    """The ComStar boot screen: logo, boot line under it, phases, skipping."""
 
     def open_boot(self, lines=None, **options):
         """Opens the page on the boot screen and waits, in real time, for the boot to start."""
@@ -1215,37 +1405,27 @@ class BootTests(BrowserTestCase):
         self.assertGreater(holds[BOOT_LINE_LONG], holds["We own you."] + 1000)
         self.assertLessEqual(holds[BOOT_LINE_LONG], BOOT_HOLD_LIMIT_MS + 60)
 
-    def test_line_is_split_around_the_tail(self):
-        cases = [
-            ("We own you.", "We own", "you."),
-            ("Redde Creditori Tuo, Fucko", "Redde Creditori", "Tuo, Fucko"),
-            ("Don't forget to pay your phone bill.", "Don't forget to pay", "your phone bill."),
-            ("WE | OWN YOU.", "WE", "OWN YOU."),
-            ("Single", "Single", ""),
-        ]
-        for line, left, right in cases:
+    def test_line_sits_whole_and_centred_under_the_logo(self):
+        # A | is an ordinary character now, not a place to split the line.
+        for line in ("We own you.", "Redde Creditori Tuo, Fucko", "WE | OWN YOU.", "Single",
+                     BOOT_LINE_LONG):
             with self.subTest(line):
                 session = self.open_boot([line])
                 page = session.page
                 self.to_hold(page)
-                # The paragraph only positions its halves, so its own box has no height.
-                self.assertTrue(page.is_visible("#boot-line-left"))
-                self.assertEqual(self.text_of(page, "#boot-line-left"), left)
-                self.assertEqual(self.text_of(page, "#boot-line-right"), right)
+                self.assertTrue(page.is_visible("#boot-line"))
+                self.assertEqual(self.text_of(page, "#boot-line"), line)
+                self.assertEqual(page.locator("#boot-line *").count(), 0,
+                                 "the line must be one piece of text, not split into parts")
                 logo = page.locator("#boot-logo").bounding_box()
-                tail_left = logo["x"] + 0.466 * logo["width"]
-                tail_right = logo["x"] + 0.471 * logo["width"]
-                below_mark = logo["y"] + 0.8 * logo["height"]
-                halves = (("#boot-line-left", left), ("#boot-line-right", right))
-                for selector, text in halves:
-                    if not text:
-                        continue
-                    box = page.locator(selector).bounding_box()
-                    self.assertGreaterEqual(box["y"], below_mark, f"{selector} overlaps the mark")
-                    if selector.endswith("left"):
-                        self.assertLessEqual(box["x"] + box["width"], tail_left + 1)
-                    else:
-                        self.assertGreaterEqual(box["x"], tail_right - 1)
+                box = page.locator("#boot-line").bounding_box()
+                self.assertGreaterEqual(box["y"], logo["y"] + 0.9 * logo["height"],
+                                        "the line overlaps the logo's mark")
+                self.assertAlmostEqual(box["x"] + box["width"] / 2,
+                                       logo["x"] + logo["width"] / 2, delta=1.5,
+                                       msg="the line is not centred under the logo")
+                self.assertLessEqual(box["width"], 2 * logo["width"] + 1,
+                                     "the line is wider than twice the logo")
                 self.assert_clean(session)
                 session.context.close()
 
@@ -1253,9 +1433,7 @@ class BootTests(BrowserTestCase):
         lines = ["Alpha line one", "Bravo line two", "Charlie line three"]
         session = self.open_boot(lines)
         page = session.page
-        shown = " ".join(filter(None, (self.text_of(page, "#boot-line-left"),
-                                       self.text_of(page, "#boot-line-right"))))
-        self.assertIn(shown, lines)
+        self.assertIn(self.text_of(page, "#boot-line"), lines)
         self.assert_clean(session)
 
     def test_line_is_text_not_markup(self):
@@ -1312,7 +1490,7 @@ class BootTests(BrowserTestCase):
         session = self.open_boot(["We own you."], reduced=True)
         page = session.page
         self.assertEqual(self.phase(page), "hold", "reduced motion should skip the flicker in")
-        self.assertTrue(page.is_visible("#boot-line-left"))
+        self.assertTrue(page.is_visible("#boot-line"))
         durations = self.run_boot(page)
         self.assertEqual(list(durations), ["hold"])
         self.assertGreaterEqual(durations["hold"], BOOT_MIN_HOLD_MS)
@@ -1337,7 +1515,7 @@ class BootTests(BrowserTestCase):
                 scroll, inner = page.evaluate(
                     "[document.documentElement.scrollWidth, window.innerWidth]")
                 self.assertLessEqual(scroll, inner, "horizontal scroll during the boot")
-                for selector in ("#boot-logo", "#boot-line-left", "#boot-line-right"):
+                for selector in ("#boot-logo", "#boot-line"):
                     box = page.locator(selector).bounding_box()
                     self.assertGreaterEqual(box["x"], 0, f"{selector} off the left edge")
                     self.assertLessEqual(box["x"] + box["width"], width,
@@ -1813,15 +1991,345 @@ class KeyboardTests(BrowserTestCase):
 
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")
+class IconTests(BrowserTestCase):
+    """A visitor's icon left of the chat log, and the log at full width without one."""
+
+    def icon(self, page):
+        return page.evaluate(ICON_JS)
+
+    def start(self, content, user_id, stage="intro", **options):
+        """Confirms a visitor with reduced motion and runs the fake clock to stage."""
+        session = self.open(content, reduced=True, **options)
+        self.begin(session, user_id)
+        self.run_until(session.page, stage)
+        return session
+
+    def wait_for_icon(self, page, state="loaded"):
+        """Waits in real time for the icon to load or fail, which the fake clock does not drive."""
+        self.assertTrue(self.eventually(page, f"({ICON_JS})().{state}", timeout_s=5),
+                        f"the icon never {state}")
+
+    def assert_full_width(self, info):
+        self.assertTrue(info["slotHidden"], "the icon slot shows")
+        self.assertIsNone(info["icon"], "the icon takes up room")
+        self.assertAlmostEqual(info["log"]["width"], info["row"]["width"], delta=1,
+                               msg="the log does not take the full width")
+
+    def test_icon_sits_left_of_the_log_level_with_channel_open(self):
+        for width, height in ((375, 812), (1280, 800)):
+            with self.subTest(viewport=f"{width}x{height}"):
+                session = self.start(ICON_FIXTURE, "shield", width=width, height=height)
+                page = session.page
+                self.wait_for_icon(page)
+                info = self.icon(page)
+                self.assertFalse(info["slotHidden"], "the icon slot is hidden")
+                self.assertEqual(info["src"], SHIELD_ICON)
+                self.assertEqual(info["alt"], "", "the icon is decoration, so its alt is empty")
+                icon, log = info["icon"], info["log"]
+                self.assertAlmostEqual(icon["width"], icon["height"], delta=0.5)
+                self.assertLessEqual(icon["width"], ICON_SLOT_MAX_PX + 0.5)
+                self.assertGreaterEqual(icon["x"], 0, "the icon is off the left edge")
+                self.assertLessEqual(icon["x"] + icon["width"], log["x"] + 0.5,
+                                     "the icon overlaps the log")
+                self.assertLessEqual(log["x"] + log["width"], width, "the log is off the edge")
+                line = info["channelOpen"]
+                self.assertIsNotNone(line, "no CHANNEL OPEN line")
+                self.assertIn("CHANNEL OPEN", line["text"])
+                self.assertAlmostEqual(icon["y"] + ICON_MARGIN * icon["height"],
+                                       line["y"] + line["height"] / 2, delta=2,
+                                       msg="the top of the logo is not level with CHANNEL OPEN")
+                scroll, inner = page.evaluate(
+                    "[document.documentElement.scrollWidth, window.innerWidth]")
+                self.assertLessEqual(scroll, inner, "horizontal scroll with an icon")
+                self.assert_clean(session)
+                session.context.close()
+
+    def test_no_icon_gives_the_log_the_full_width(self):
+        session = self.start(ICON_FIXTURE, "gamma", stage="choice")
+        page = session.page
+        page.wait_for_timeout(300)
+        info = self.icon(page)
+        self.assert_full_width(info)
+        self.assertFalse(info["src"], "an icon was set for a visitor without one")
+        self.assertFalse([url for url in session.requests if "/icons/" in url],
+                         "an icon was requested for a visitor without one")
+        self.assert_clean(session)
+
+    def test_missing_icon_falls_back_to_the_full_width(self):
+        session = self.start(ICON_FIXTURE, "broken", stage="choice")
+        page = session.page
+        self.wait_for_icon(page, "failed")
+        page.wait_for_timeout(100)
+        self.assert_full_width(self.icon(page))
+        self.assertEqual(session.errors, [], "uncaught page errors")
+        # The browser itself logs the 404; nothing else may be logged as an error.
+        others = [text for text in session.console_errors if "404" not in text]
+        self.assertEqual(others, [], "console.error output")
+
+    def test_only_the_chosen_icon_loads_and_only_after_confirm(self):
+        session = self.open(ICON_FIXTURE, reduced=True)
+        page = session.page
+        page.select_option("#user-select", "shield")
+        page.select_option("#user-select", "dragon")
+        page.wait_for_timeout(300)
+        self.assertFalse([url for url in session.requests if "/icons/" in url],
+                         "an icon loaded before confirm")
+        self.begin(session, "dragon")
+        self.wait_for_icon(page)
+        self.assertEqual([url for url in session.requests if "/icons/" in url],
+                         [f"{self.origin}/battletech-chat/{DRAGON_ICON}"])
+        self.assert_clean(session)
+
+    def test_icon_stays_put_while_the_log_scrolls(self):
+        session = self.open(LONG_ICON_FIXTURE, width=375, height=812, reduced=True)
+        page = session.page
+        self.begin(session, "long")
+        self.run_until(page, "intro")
+        self.wait_for_icon(page)
+        before = self.icon(page)["icon"]
+        self.choose(session, "accept")
+        self.assertTrue(page.evaluate(LOG_OVERFLOWS_JS), "the log never filled up")
+        after = self.icon(page)["icon"]
+        self.assertAlmostEqual(after["x"], before["x"], delta=0.5, msg="the icon moved")
+        self.assertAlmostEqual(after["y"], before["y"], delta=0.5, msg="the icon scrolled")
+        self.assertTrue(self.eventually(page, LAST_MESSAGE_IN_VIEW_JS),
+                        "the last message is out of view beside the icon")
+        self.assert_clean(session)
+
+    def test_shipped_icons_have_transparent_backgrounds(self):
+        session = self.open(FIXTURE, wait="any")
+        pixels = session.page.evaluate(ICON_PIXELS_JS, sorted(ICON_PATHS))
+        for path in sorted(ICON_PATHS):
+            with self.subTest(path):
+                self.assertEqual(pixels[path]["corners"], [0, 0, 0, 0],
+                                 "the corners are not see-through")
+                self.assertGreater(pixels[path]["most"], 200, "the logo is faint everywhere")
+
+
+@unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")
+class HeaderDateTests(BrowserTestCase):
+    """The header shows the date written in index.html, as written, on every screen."""
+
+    def assert_date(self, page, date, where):
+        self.assertEqual(self.text_of(page, "#hpg-date"), date, f"header date during {where}")
+
+    def run_flow(self, date, html=None):
+        session = self.open(FIXTURE, wait="any", html=html)
+        page = session.page
+        self.assert_date(page, date, "boot")
+        self.run_until(page, "select")
+        self.assert_date(page, date, "select")
+        self.begin(session, "alpha", skip=True)
+        self.run_until(page, "intro")
+        self.assert_date(page, date, "intro")
+        self.choose(session, "accept")
+        self.assert_date(page, date, "done")
+        self.assert_clean(session)
+
+    def test_header_date_comes_from_index_html(self):
+        date = index_date()
+        self.assertIsNotNone(date, 'index.html needs <span id="hpg-date">')
+        self.assertRegex(date, r"^\d{4}\.\d{2}\.\d{2}$")
+        # The fake clock says 2026; the page must not swap in a date of its own.
+        self.run_flow(date)
+
+    def test_changing_the_date_in_index_html_changes_the_page(self):
+        html = (SITE / "index.html").read_text(encoding="utf-8")
+        edited = html.replace(f'<span id="hpg-date">{index_date()}</span>',
+                              '<span id="hpg-date">3067.10.01</span>')
+        self.assertNotEqual(edited, html)
+        self.run_flow("3067.10.01", html=edited)
+
+
+@unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")
+class TranscribeTests(BrowserTestCase):
+    """transcribe: true: each message arrives as scrambled Japanese and turns into English."""
+
+    def state(self, page):
+        return page.evaluate(TRANSCRIPTION_JS)
+
+    def first_message(self, session, user_id="cipher"):
+        """Skips the animation and runs the fake clock until the first message is posted."""
+        page = session.page
+        self.begin(session, user_id, skip=True)
+        self.run_until(page, "intro")
+        for _ in range(500):
+            state = self.state(page)
+            if state:
+                return state
+            page.clock.run_for(10)
+        self.fail("the first message never arrived")
+
+    def follow(self, page, text, step_ms=20):
+        """Steps the fake clock until the newest message is text in English; returns each state."""
+        states = []
+        for _ in range(2000):
+            state = self.state(page)
+            states.append(state)
+            if state["text"] == text and state["cipher"] is None:
+                return states
+            page.clock.run_for(step_ms)
+        self.fail(f"{text!r} was never transcribed in full")
+
+    @staticmethod
+    def japanese(state):
+        return "".join(line["text"] for line in state["cipher"]["lines"])
+
+    def test_transcribing_visitor_meets_the_chat_contract(self):
+        session = self.open(TRANSCRIBE_FIXTURE)
+        page = session.page
+        confirmed = self.begin(session, "cipher")
+        clicked = self.choose(session, "accept")
+        self.check_conversation(session, TRANSCRIBER, "accept", sender=DEFAULT_SENDER,
+                                label=DEFAULT_ACCEPT, confirmed=confirmed, clicked=clicked)
+        self.assertTrue(page.evaluate("window.__chatTest.ciphered"), "no Japanese ever showed")
+        self.assertEqual(page.locator("#chat-log .cipher, #chat-log .pending").count(), 0,
+                         "Japanese or hidden English was left behind")
+        self.assert_clean(session)
+
+    def test_message_arrives_as_japanese_then_turns_into_english(self):
+        session = self.open(TRANSCRIBE_FIXTURE)
+        page = session.page
+        state = self.first_message(session)
+        self.assertEqual(state["text"], "", "English showed before the hold")
+        self.assertFalse(state["cursor"], "a transcribed message has no typing cursor")
+        self.assertEqual(state["busy"], "true")
+        self.assertEqual(state["pending"], {"text": CIPHER_TEXT, "hidden": True,
+                                            "ariaHidden": "true"})
+        self.assertEqual((state["cipher"]["lang"], state["cipher"]["ariaHidden"]), ("ja", "true"))
+        self.assertTrue(JAPANESE_RE.fullmatch(self.japanese(state)),
+                        f"not solid Japanese: {self.japanese(state)!r}")
+        page.clock.run_for(TRANSCRIBE_HOLD_MS - 100)
+        self.assertEqual(self.state(page)["text"], "", "the English started before the hold ended")
+        states = self.follow(page, CIPHER_TEXT)
+        for each in states:
+            self.assertTrue(CIPHER_TEXT.startswith(each["text"]),
+                            f"{each['text']!r} is not the start of the message")
+        partial = [each for each in states if 0 < len(each["text"]) < len(CIPHER_TEXT)]
+        self.assertTrue(partial, "the message was never partly transcribed")
+        self.assertTrue(partial[0]["cipher"]["lines"], "no Japanese left once English started")
+        final = states[-1]
+        self.assertEqual((final["pending"], final["cipher"], final["busy"]), (None, None, "false"))
+        self.assert_clean(session)
+
+    def test_message_keeps_its_size_and_japanese_never_covers_english(self):
+        session = self.open(TRANSCRIBE_FIXTURE, width=375, height=812)
+        page = session.page
+        start = self.first_message(session)
+        lines = start["cipher"]["lines"]
+        self.assertGreaterEqual(len(lines), 2, "the message should wrap at this width")
+        states = [start] + self.follow(page, CIPHER_TEXT)
+        height = start["body"]["bottom"] - start["body"]["top"]
+        for state in states:
+            body = state["body"]
+            self.assertAlmostEqual(body["bottom"] - body["top"], height, delta=0.5,
+                                   msg="the message changed height as it was transcribed")
+            last = state["textRects"][-1] if state["textRects"] else None
+            for line in state["cipher"]["lines"] if state["cipher"] else []:
+                self.assertGreaterEqual(line["left"], body["left"] - 0.5)
+                self.assertLessEqual(line["right"], body["right"] + 0.5,
+                                     "Japanese runs past the edge")
+                for rect in state["textRects"]:
+                    if rect["top"] < line["bottom"] - 2 and rect["bottom"] > line["top"] + 2:
+                        self.assertGreaterEqual(line["left"], rect["right"] - 0.5,
+                                                "Japanese covers English")
+                if last:
+                    self.assertGreaterEqual(line["bottom"], last["top"],
+                                            "Japanese on a line already transcribed")
+        # Each line of Japanese is about as long as the English that replaces it.
+        english = states[-1]["textRects"]
+        self.assertEqual(len(lines), len(english), "Japanese and English wrap differently")
+        glyph = max((line["right"] - line["left"]) / len(line["text"]) for line in lines)
+        for line, rect in zip(lines, english):
+            self.assertAlmostEqual(line["right"], rect["right"], delta=glyph + 10,
+                                   msg="a line of Japanese is not as long as its English")
+        self.assert_clean(session)
+
+    def test_clause_punctuation_shows_as_japanese_punctuation(self):
+        session = self.open(TRANSCRIBE_FIXTURE)
+        japanese = self.japanese(self.first_message(session))
+        self.assertEqual(japanese.count("。"), 2, japanese)
+        self.assertEqual(japanese.count("、"), 1, japanese)
+        self.assertNotIn("？", japanese)
+        self.assertNotIn("！", japanese)
+        self.assert_clean(session)
+
+    def test_japanese_shimmers_in_place_while_it_waits(self):
+        session = self.open(TRANSCRIBE_FIXTURE)
+        page = session.page
+        self.first_message(session)
+        texts, places = set(), set()
+        for _ in range(10):
+            lines = self.state(page)["cipher"]["lines"]
+            texts.add(tuple(line["text"] for line in lines))
+            places.add(tuple((round(line["left"], 1), round(line["top"], 1),
+                              len(line["text"])) for line in lines))
+            page.clock.run_for(50)
+        self.assertEqual(self.state(page)["text"], "", "the hold ended while sampling")
+        self.assertGreater(len(texts), 1, "the Japanese never changed")
+        self.assertEqual(len(places), 1, "the Japanese moved while it waited")
+        self.assert_clean(session)
+
+    def test_japanese_is_mostly_kanji_with_some_hiragana(self):
+        session = self.open(TRANSCRIBE_FIXTURE)
+        page = session.page
+        self.first_message(session)
+        states = self.follow(page, CIPHER_TEXT)
+        sample = "".join(self.japanese(state) for state in states[::5] if state["cipher"])
+        kanji, hiragana = len(KANJI_RE.findall(sample)), len(HIRAGANA_RE.findall(sample))
+        self.assertGreater(kanji, hiragana, f"{kanji} kanji to {hiragana} hiragana")
+        self.assertGreater(hiragana, 0, "no hiragana, so it does not read as Japanese")
+        self.assert_clean(session)
+
+    def test_markup_stays_text_while_transcribed(self):
+        text = f"Intro {XSS_IMG} and {XSS_B}"
+        session = self.open({"users": [dict(TRANSCRIBER, intro=[text])]})
+        page = session.page
+        state = self.first_message(session)
+        self.assertEqual(state["pending"]["text"], text)
+        self.follow(page, text)
+        self.assertEqual(page.locator("[data-xss]").count(), 0, "markup became elements")
+        self.assertEqual(session.dialogs, [])
+        self.assert_clean(session)
+
+    def test_other_visitors_keep_the_typewriter(self):
+        session = self.open(TRANSCRIBE_FIXTURE)
+        page = session.page
+        confirmed = self.begin(session, "alpha")
+        clicked = self.choose(session, "decline")
+        self.check_conversation(session, ALPHA, "decline", sender=DEFAULT_SENDER,
+                                label=DEFAULT_DECLINE, confirmed=confirmed, clicked=clicked)
+        self.assertFalse(page.evaluate("window.__chatTest.ciphered"),
+                         "Japanese showed for a visitor without transcribe")
+        self.assert_clean(session)
+
+    def test_reduced_motion_shows_the_english_at_once(self):
+        session = self.open(TRANSCRIBE_FIXTURE, reduced=True)
+        page = session.page
+        confirmed = self.begin(session, "cipher")
+        clicked = self.choose(session, "decline")
+        self.check_conversation(session, TRANSCRIBER, "decline", sender=DEFAULT_SENDER,
+                                label=DEFAULT_DECLINE, confirmed=confirmed, clicked=clicked,
+                                reduced=True)
+        self.assertFalse(page.evaluate("window.__chatTest.ciphered"),
+                         "Japanese showed with reduced motion")
+        self.assert_clean(session)
+
+
+@unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")
 class DeploymentTests(BrowserTestCase):
     """R1, R3 and R21: the shipped content, from disk, under a subpath and at a site root."""
 
-    SUBPATH_FILES = {"", "index.html", "style.css", "chat.js", "content.js", LOGO, FONT}
+    SUBPATH_FILES = {"", "index.html", "style.css", "chat.js", "content.js", LOGO, FONT,
+                     *ICON_PATHS}
 
     def check_shipped_select(self, page):
         content = page.evaluate("window.CHAT_CONTENT")
         users = content["users"]
         self.assertGreaterEqual(len(users), 2, "ship at least two placeholder users")
+        for user in users:
+            if "icon" in user:
+                self.assertIn(user["icon"], ICON_PATHS, f"{user['id']} names a missing icon")
         options = page.evaluate("Array.from(document.querySelectorAll('#user-select option'))"
                                 ".map((o) => [o.value, o.textContent.trim()])")
         self.assertEqual(options[0][0], "")

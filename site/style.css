@@ -218,7 +218,7 @@ body[data-stage="error"] .status-stage::after {
 }
 
 /* Boot: a beam spreads across the tube and the ComStar logo opens out of it and flickers on
-   (boot-in), holds with a boot line split around its tail, then flickers, flattens back into
+   (boot-in), holds with a boot line under it, then flickers, flattens back into
    the beam and shrinks to a dot like a tube switching off (boot-out). chat.js sets
    body[data-boot] to in, hold or out; the in and out lengths must match BOOT_IN_MS and
    BOOT_OUT_MS there. Two dips each way keeps it under three flashes a second, and brightness
@@ -246,42 +246,27 @@ body[data-stage="error"] .status-stage::after {
   height: auto;
 }
 
-/* The wordmark ends at 82.5% of the logo's height and the tail runs on below it, between
-   46.6% and 47.1% of its width; each half of the line hugs one side of it. */
+/* The line sits centred under the logo, just below the tip of its tail at 95.4% of the logo's
+   height. It may run up to twice the logo's width before it wraps; balancing the rows keeps a
+   lone word off the last one. */
 #boot-line {
   position: absolute;
-  top: 84%;
-  left: 0;
-  width: 100%;
+  top: calc(95.4% + 0.5em);
+  left: 50%;
+  width: max-content;
+  max-width: min(calc(100vw - 3rem), calc(var(--logo-width) * 2));
   margin: 0;
+  transform: translateX(-50%);
   font-family: "BattleTech Old Style", "Arial Black", "Helvetica Neue", Arial, sans-serif;
   font-size: max(11px, calc(var(--logo-width) * 0.05));
   font-synthesis: none;
   line-height: 1.25;
   letter-spacing: 0.06em;
+  text-align: center;
   text-transform: uppercase;
+  text-wrap: balance;
   color: var(--fg);
   opacity: 0;
-}
-
-#boot-line-left,
-#boot-line-right {
-  position: absolute;
-  top: 0;
-  width: max-content;
-  max-width: calc(50vw - 1.5rem);
-  /* On a phone the longer halves wrap; balancing keeps a lone word off the last row. */
-  text-wrap: balance;
-}
-
-#boot-line-left {
-  right: calc(53.4% + 0.5em);
-  text-align: right;
-}
-
-#boot-line-right {
-  left: calc(47.1% + 0.5em);
-  text-align: left;
 }
 
 #boot-screen::before {
@@ -797,7 +782,8 @@ label {
   letter-spacing: 0.2em;
 }
 
-/* Chat screen: the log scrolls inside the panel, choices sit underneath. */
+/* Chat screen: the visitor's icon sits left of the log, the log scrolls inside the panel, and
+   the choices sit underneath. */
 #chat-screen {
   flex: 1;
   min-height: 0;
@@ -805,12 +791,49 @@ label {
   flex-direction: column;
 }
 
+.chat-body {
+  /* The spacing above the log's first line, the CHANNEL OPEN rule, which the icon lines up with. */
+  --log-top: 0.25rem;
+  --system-top: 0.25rem;
+  --system-size: 0.75rem;
+  --system-leading: 1.5;
+  flex: 1;
+  min-height: 8rem;
+  display: flex;
+  gap: 0.9rem;
+}
+
+/* The icon stays put while the log scrolls past it, with the top of its logo on the CHANNEL OPEN
+   rule. That rule runs through the middle of its line: below the log's padding and the line's
+   margin, then half the line's height, less half the rule's 1px. The icons leave an eighth of
+   their size empty round the logo for its glow, so the slot rises by that much. */
+#chat-icon-slot {
+  --icon-size: clamp(3.5rem, 14vw, 8.5rem);
+  --icon-margin: 0.125;
+  flex: none;
+  align-self: flex-start;
+  width: var(--icon-size);
+  margin-top: calc(var(--log-top) + var(--system-top) + var(--system-size) * var(--system-leading) / 2 - 0.5px - var(--icon-size) * var(--icon-margin));
+}
+
+#chat-icon {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The icon switches on with the channel, with the terminal's single dip. */
+body[data-stage="intro"] #chat-icon-slot {
+  animation: power-on 0.5s both;
+}
+
 #chat-log {
   flex: 1;
+  min-width: 0;
   min-height: 8rem;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0.25rem 0.5rem 0.25rem 0;
+  padding: var(--log-top) 0.5rem 0.25rem 0;
   scrollbar-color: var(--dim) transparent;
   scrollbar-width: thin;
 }
@@ -853,18 +876,49 @@ label {
   content: "TX \25B8  ";
 }
 
-.text {
+.text,
+.pending {
   font-size: 1rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The rest of a message still being transcribed: laid out, so the message has its full size from
+   the start, but unseen. chat.js lays the scrambled Japanese over it. */
+.pending {
+  visibility: hidden;
+}
+
+.body {
+  position: relative;
+}
+
+/* Scrambled Japanese still to be transcribed, dimmer than the English it turns into. chat.js sets
+   lang="ja" so it gets a Japanese font, whose kanji, kana and punctuation are all an em wide.
+   Kerning and punctuation trimming are off to keep them that way, so each line can sit on a grid
+   of whole characters. */
+.cipher {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-size: 1rem;
+  font-kerning: none;
+  text-spacing-trim: space-all;
+  color: var(--dim);
+}
+
+.cipher-line {
+  position: absolute;
+  white-space: pre;
 }
 
 .system {
   display: flex;
   align-items: center;
   gap: 0.75em;
-  margin: 0.25rem 0 1rem;
-  font-size: 0.75rem;
+  margin: var(--system-top, 0.25rem) 0 1rem;
+  font-size: var(--system-size, 0.75rem);
+  line-height: var(--system-leading, 1.5);
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--dim);
