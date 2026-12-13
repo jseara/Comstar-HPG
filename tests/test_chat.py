@@ -201,6 +201,10 @@ LONG_ICON_FIXTURE = {"users": [dict(LONG_USER, icon=SHIELD_ICON)]}
 ICON_MARGIN = 0.125
 ICON_SLOT_MAX_PX = 136
 
+# The note behind the ? at the top right of the header.
+INFO_NOTE = ("Yes I know the clans didn't use Comstar, I'm NOT making an entirely separate "
+             "layout just to be a pedant. kthxbai.")
+
 # Transcription: the English arrives as scrambled Japanese first. CIPHER_TEXT ends two clauses
 # with a full stop and one with a comma, so its Japanese shows two 。 and one 、.
 CIPHER_TEXT = "Hold position. Await orders, then report to the relay station at once."
@@ -2139,6 +2143,83 @@ class HeaderDateTests(BrowserTestCase):
                               '<span id="hpg-date">3067.10.01</span>')
         self.assertNotEqual(edited, html)
         self.run_flow("3067.10.01", html=edited)
+
+
+@unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")
+class InfoNoteTests(BrowserTestCase):
+    """The ? at the top right of the header, and the note it shows on hover, focus or tap."""
+
+    def assert_note_fits(self, page, width):
+        box = page.locator("#info-tip").bounding_box()
+        self.assertGreaterEqual(box["x"], 0, "the note runs off the left edge")
+        self.assertLessEqual(box["x"] + box["width"], width, "the note runs off the right edge")
+        scroll, inner = page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
+        self.assertLessEqual(scroll, inner, "the note causes horizontal scroll")
+
+    def test_question_mark_sits_top_right_and_shows_the_note_on_hover(self):
+        for width, height in ((375, 812), (1280, 800)):
+            with self.subTest(viewport=f"{width}x{height}"):
+                session = self.open(FIXTURE, width=width, height=height)
+                page = session.page
+                self.assertTrue(page.is_visible("#info-button"))
+                self.assertEqual(self.text_of(page, "#info-button").strip(), "?")
+                button = page.locator("#info-button").bounding_box()
+                header = page.locator(".hud-top").bounding_box()
+                title = page.locator("#site-title").bounding_box()
+                self.assertGreater(button["x"] + button["width"],
+                                   header["x"] + header["width"] - 30, "the ? is not at the right")
+                self.assertLessEqual(button["y"] + button["height"], title["y"] + 1,
+                                     "the ? is not above the title, at the top")
+                self.assertFalse(page.is_visible("#info-tip"), "the note shows before hover")
+                page.hover("#info-button")
+                self.assertTrue(page.is_visible("#info-tip"), "hovering the ? shows no note")
+                self.assertEqual(self.text_of(page, "#info-tip"), INFO_NOTE)
+                self.assert_note_fits(page, width)
+                # The note stays while the pointer moves onto it, then goes when it leaves.
+                page.hover("#info-tip")
+                self.assertTrue(page.is_visible("#info-tip"), "the note closed under the pointer")
+                page.mouse.move(width / 2, height - 5)
+                self.assertFalse(page.is_visible("#info-tip"), "the note stayed after the hover")
+                self.assert_clean(session)
+                session.context.close()
+
+    def test_note_shows_on_keyboard_focus_and_is_announced(self):
+        session = self.open(FIXTURE)
+        page = session.page
+        page.keyboard.press("Tab")
+        self.assertTrue(page.evaluate("document.activeElement.id === 'info-button'"),
+                        "the ? is not the first thing Tab reaches")
+        self.assertTrue(page.is_visible("#info-tip"), "focusing the ? shows no note")
+        page.evaluate("document.activeElement.blur()")
+        self.assertFalse(page.is_visible("#info-tip"), "the note stayed after focus left")
+        attributes = page.evaluate("""() => {
+          const button = document.querySelector("#info-button");
+          return { tag: button.tagName, type: button.type, label: button.getAttribute("aria-label"),
+            describedby: button.getAttribute("aria-describedby"),
+            role: document.querySelector("#info-tip").getAttribute("role") };
+        }""")
+        self.assertEqual(attributes["tag"], "BUTTON")
+        self.assertEqual(attributes["type"], "button")
+        self.assertTrue(attributes["label"], "the ? needs a name for screen readers")
+        self.assertEqual((attributes["describedby"], attributes["role"]), ("info-tip", "tooltip"))
+        self.assert_clean(session)
+
+    def test_tap_shows_the_note_on_a_phone(self):
+        session = self.open(FIXTURE, width=375, height=812, touch=True)
+        page = session.page
+        page.tap("#info-button")
+        self.assertTrue(page.is_visible("#info-tip"), "tapping the ? shows no note")
+        self.assert_note_fits(page, 375)
+        page.tap("#select-screen")
+        self.assertFalse(page.is_visible("#info-tip"), "tapping elsewhere leaves the note up")
+        self.assertEqual(self.stage(page), "select")
+        self.assert_clean(session)
+
+    def test_question_mark_is_hidden_during_the_boot(self):
+        session = self.open(FIXTURE, wait="any")
+        self.assertEqual(self.stage(session.page), "boot")
+        self.assertFalse(session.page.is_visible("#info-button"), "the ? shows during the boot")
+        self.assert_clean(session)
 
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")

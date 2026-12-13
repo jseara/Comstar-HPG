@@ -58,7 +58,7 @@ window.CHAT_CONTENT = {
       intro: [
         "This is Major General Margrethe Minuit, speaking on behalf of the Free Rasalhague Republic.",
         "I will be brief here.",
-        "We have received disturbing reports from the Periphery. All comm channels with the Oberon Confederation have been cut. This includes all of our known black market comms. I'm sure even at your age, you can understand the concern that elicits in our military command.",
+        "We have received disturbing reports from the Periphery. All comm channels with the Oberon Confederation have been cut. This includes all of our known black market comms. I am sure even at your age, you can understand the concern that elicits in our military command.",
         "We need every KungsArmé regiment stationed on the Kurita and FedCom borders, nor do we wish to send our men into unknown dangers.",
         "Therefore, I have been authorized to send you and your mercs on an exploratory mission to the Confederation. Should you choose to accept, we are prepared to offer 5,000,000 C-bills and full salvage rights to any mechs you find in the field.",
         "Do you accept these terms?"
@@ -92,18 +92,19 @@ window.CHAT_CONTENT = {
         "Wie schön! I knew I could count on you my friend, good luck in the sticks for the next few months!",
       ],
       decline: [
-        "[PLACEHOLDER] Standing down. Write the decline follow-up for this visitor here.",
+        "Das ist nicht dein Ernst! I already wired the money! This is not how you treat a friend, Herr Spectre! I'll have you court-martialed!",
       ],
     },
     {
       id: "inner-sphere-3",
       name: "kurita guy",
-      icon:"icons/fist-sword-crt.webp",
+      icon:"icons/dragon-crt.webp",
       animation:"uplink",
       transcribe: true,
       intro: [
-        "Moin Herr Spectre!",
-        "[PLACEHOLDER] This visitor sets animation: \"uplink\" to show how an animation is assigned.\nPut your own text here.",
+        "Chu-i [NAME]. This is Tai-sa Niwa.",
+        "The eyes of the Metsuke have been blinded in the Periphery. We cannot see core-ward, and this greatly displeases the Dragon.",
+        "You will reinforce the Rasalhague border with your lance,  "
       ],
       accept: [
         "[PLACEHOLDER] Confirmed. Write the accept follow-up for this visitor here.",

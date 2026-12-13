@@ -154,6 +154,53 @@ body::after {
   border: 1px solid var(--line);
 }
 
+/* The ? at the right end of the readouts, styled as one of them, and the note it shows. */
+.info {
+  position: relative;
+  margin-left: auto;
+}
+
+#info-button {
+  display: block;
+  margin: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  letter-spacing: 0;
+  cursor: help;
+}
+
+#info-button:hover,
+#info-button:focus-visible {
+  border-color: var(--fg);
+  box-shadow: 0 0 6px var(--glow);
+}
+
+#info-tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 2.5rem));
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--fg);
+  background: var(--bg);
+  box-shadow: 0 0 0.75rem var(--glow-soft);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--fg);
+}
+
+/* Hover covers the note too, so the pointer can move onto it without it closing. */
+.info:hover #info-tip,
+.info:focus-within #info-tip {
+  display: block;
+}
+
 #site-title {
   margin: 0.15rem 0 0;
   font-size: clamp(1.35rem, 4.5vw, 2.1rem);
