@@ -23,9 +23,11 @@
                   one, add it to that registry and set animation: "its-name" here.
       icon        Optional string. An image shown in a slot left of the chat log,
                   as a path inside site/, such as "icons/serpent-shield-crt.webp".
-                  site/icons/ also holds "icons/dragon-crt.webp" and
-                  "icons/fist-sword-crt.webp"; put new images there too. Leave it
-                  out for no icon, and the log takes the full width.
+                  site/icons/ also holds "icons/dragon-crt.webp",
+                  "icons/fist-sword-crt.webp", "icons/polar-bear-crt.webp",
+                  "icons/red-wolf-crt.webp" and "icons/shadow-jaguar-crt.webp"; put
+                  new images there too. Leave it out for no icon, and the log
+                  takes the full width.
       transcribe  Optional true or false. Default false. When true, each of your
                   messages to this visitor arrives as scrambled Japanese, mostly
                   kanji, and is transcribed into English from the left, instead
@@ -96,30 +98,32 @@ window.CHAT_CONTENT = {
       ],
     },
     {
-      id: "inner-sphere-3",
-      name: "kurita guy",
+      id: "luke",
+      name: "Chu-i Luke",
       icon:"icons/dragon-crt.webp",
       animation:"uplink",
       transcribe: true,
       intro: [
         "Chu-i [NAME]. This is Tai-sa Niwa.",
         "The eyes of the Metsuke have been blinded in the Periphery. We cannot see core-ward, and this greatly displeases the Dragon.",
-        "You will reinforce the Rasalhague border with your lance,  "
+        "You will reinforce the Rasalhague border with your lance. Go to Constance. You will remain there as forward liason for our exploratory expeditions. Work with them to lift the veil we find ourselves wearing.",
+        "Report to me once you arrive on Richmond. The Dragon will not tolerate failure."
       ],
       accept: [
-        "[PLACEHOLDER] Confirmed. Write the accept follow-up for this visitor here.",
+        "You acquit yourself with honor, Chu-i [NAME]. The Dragon remembers his loyal servants, and rewards them well.",
       ],
       decline: [
-        "[PLACEHOLDER] Standing down. Write the decline follow-up for this visitor here.",
+        "You mistook this for a request. It was not one. You will report to Constance, or you will find yourself hidden from the stars for your remaining years.",
       ],
     },    {
-      id: "clanner-1",
-      name: "ghost bear",
-      icon:"icons/fist-sword-crt.webp",
+      id: "someone",
+      name: "Star Commander Steve Tsang",
+      icon:"icons/polar-bear-crt.webp",
       animation:"uplink",
       intro: [
-        "Moin Herr Spectre!",
-        "[PLACEHOLDER] This visitor sets animation: \"uplink\" to show how an animation is assigned.\nPut your own text here.",
+        "Star Commander Tsang! First, I must give congratulations on your successful Trial of Bloodright. The name of Tsang carries a great weight, be sure you manage to carry it.",
+        "Your first chance to prove yourself comes soon. ilKhan Showers has decided to call for the first true wave of Operation REVIVAL!",
+        "We are to begin preparations for the invasion of Constance. We have bid down to a single Binary, but I trust you and your Star will be more than enough to handle the threat ",
       ],
       accept: [
         "[PLACEHOLDER] Confirmed. Write the accept follow-up for this visitor here.",
@@ -131,10 +135,10 @@ window.CHAT_CONTENT = {
     {
       id: "clanner-2",
       name: "smoke jaguar",
-      icon:"icons/fist-sword-crt.webp",
+      icon:"icons/shadow-jaguar-crt.webp",
       animation:"uplink",
       intro: [
-        "Moin Herr Spectre!",
+        "This one will be neutral",
         "[PLACEHOLDER] This visitor sets animation: \"uplink\" to show how an animation is assigned.\nPut your own text here.",
       ],
       accept: [
@@ -145,12 +149,12 @@ window.CHAT_CONTENT = {
       ],
     },
     {
-      id: "clanner-3",
-      name: "idk some clan look it up on Sarna",
-      icon:"icons/fist-sword-crt.webp",
+      id: "steve",
+      name: "wolf",
+      icon:"icons/red-wolf-crt.webp",
       animation:"uplink",
       intro: [
-        "Moin Herr Spectre!",
+        "This one will be terse with wanting to succeed",
         "[PLACEHOLDER] This visitor sets animation: \"uplink\" to show how an animation is assigned.\nPut your own text here.",
       ],
       accept: [
