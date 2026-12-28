@@ -105,8 +105,10 @@ window.CHAT_CONTENT = {
       transcribe: true,
       intro: [
         "Chu-i Luke. This is Tai-sa Niwa.",
-        "The eyes of the Metsuke have been blinded in the Periphery. We cannot see core-ward, and this greatly displeases the Dragon.",
-        "You will reinforce the Rasalhague border with your lance. Go to Constance. You will remain there as forward liaison for our exploratory expeditions. Work with them to lift the veil we find ourselves wearing.",
+        "The eyes of the Metsuke have been blinded in the Periphery. We cannot see core-ward.",
+        "This greatly displeases the Dragon.",
+        "You will reinforce the Rasalhague border with your lance.", 
+        "Go to Constance. You will remain there as forward liaison for our exploratory expeditions. Work with them to lift the veil we find ourselves wearing.",
         "Report to me once you arrive on Constance. The Dragon will not tolerate failure."
       ],
       accept: [
