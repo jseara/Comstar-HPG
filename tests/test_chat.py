@@ -43,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 WORKFLOW = ROOT / ".github" / "workflows" / "pages.yml"
 README = ROOT / "README.md"
-BASE_COMMIT = "aab46d80fe36e6357b6283d3415e5bd1b70933a6"
+BASE_COMMIT = "b92ff2c6afe1231b6c28c2b1dc9bc4a8c07194b5"
 BROWSER_CHANNEL = "chromium"
 
 LOGO = "comstar-amber.webp"
@@ -860,34 +860,12 @@ class WorkflowTests(unittest.TestCase):
 
 
 class ReadmeTests(unittest.TestCase):
-    """R24: the owner-facing README."""
-
-    REQUIRED = [
-        "site/content.js",
-        "site/chat.js",
-        "python3 -m http.server --directory site",
-        "-m unittest discover -s tests -t .",
-        "pip install playwright",
-        "playwright install chromium",
-        "Settings > Pages",
-        "GitHub Actions",
-        "https://jseara.github.io/battletech-website/",
-    ]
+    """R24: the README. The owner writes it, so only what would be wrong in any README is checked:
+    relative links must resolve, and it must not name paths on this machine."""
 
     def text(self):
         self.assertTrue(README.is_file(), "README.md is missing")
         return README.read_text(encoding="utf-8")
-
-    def test_keeps_heading_and_replaces_stub(self):
-        text = self.text()
-        self.assertEqual(text.splitlines()[0], "# BattleTech Chat")
-        self.assertGreater(len(text.splitlines()), 3, "README.md still looks like the stub")
-
-    def test_required_strings(self):
-        text = self.text()
-        for needle in self.REQUIRED:
-            self.assertIn(needle, text)
-        self.assertIn("public", text.lower())
 
     def test_relative_links_resolve(self):
         # Code is not Markdown, so something like registry[name](ctx) in an example is no link.
