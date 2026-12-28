@@ -49,10 +49,11 @@ BROWSER_CHANNEL = "chromium"
 LOGO = "comstar-amber.webp"
 FONT = "battletecholdstyle_211102.ttf"
 SITE_FILES = {"index.html", "style.css", "chat.js", "content.js", LOGO, FONT}
-# Visitor icons live in site/icons/, the only folder in site/. These three ship; the owner may
+# Visitor icons live in site/icons/, the only folder in site/. These ship; the owner may
 # add more, so ICONS is every WebP there.
 SHIPPED_ICONS = {"serpent-shield-crt.webp", "dragon-crt.webp", "fist-sword-crt.webp",
-                 "polar-bear-crt.webp", "red-wolf-crt.webp", "shadow-jaguar-crt.webp"}
+                 "polar-bear-crt.webp", "red-wolf-crt.webp", "shadow-jaguar-crt.webp",
+                 "jade-falcon-crt.webp"}
 ICONS = {p.name for p in (SITE / "icons").glob("*.webp")}
 ICON_PATHS = {f"icons/{name}" for name in ICONS}
 # The boot screen's logo and font and the visitor icons are the only image and font files

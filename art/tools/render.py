@@ -141,6 +141,22 @@ JS = r"""async ([name, src]) => {
       const rest = 1 - gold - brown - blue;
       return gate * (gold * 1 + brown * 0.32 + blue * starT + rest * greyT);
     },
+    // The green falcon is mid, its shading kept, so its yellow beak, talons and rim and the blade
+    // (SHAPE) stand out above it. The black hilt is a dim body with a brighter gloss. The pale blue
+    // plate behind is dim, its light bevels and inset lines a little brighter, the red line round
+    // it dim, and the purple frame and slot are off.
+    "jade-falcon": (r, g, b, lum) => {
+      const spread = Math.max(r, g, b) - Math.min(r, g, b);
+      const green = smooth(8, 30, g - Math.max(r, b));
+      const yellow = (1 - green) * smooth(50, 100, Math.min(r, g) - b);
+      const red = (1 - green) * (1 - yellow) * smooth(60, 120, r - Math.max(g, b));
+      const hilt = (1 - green - yellow - red) * (1 - smooth(35, 50, spread)) * (1 - smooth(28, 40, b - g)) * (1 - smooth(0.7, 0.8, lum));
+      const rest = 1 - green - yellow - red - hilt;
+      const falconT = 0.15 + 0.15 * smooth(0.36, 0.62, lum);
+      const hiltT = 0.08 + 0.3 * smooth(0.15, 0.6, lum);
+      const plateT = smooth(0.32, 0.42, lum) * (0.05 + 0.04 * smooth(0.45, 0.8, lum) + 0.08 * smooth(0.85, 0.97, lum));
+      return green * falconT + yellow * 0.95 + red * 0.18 + hilt * hiltT + rest * plateT;
+    },
   };
   const level = LEVEL[name];
   if (!level) throw new Error(`no LEVEL entry for ${name}: add one to render.py`);
@@ -281,6 +297,54 @@ JS = r"""async ([name, src]) => {
       const open = new Uint8Array(N);
       for (let p = 0; p < N; p++) if (orange[p] && !line[p]) { open[p] = 1; t[p] = 0; }
       return { clear: shrink(open, 3), note: { bar: [x0, y0, x1, y1] } };
+    },
+    // The blade is the same pale blue as the plate, so colour cannot tell them apart; its cyan
+    // spine line can. The spine is fitted as a straight line and the blade is the band from 14 px
+    // above it to 30 px below (measured on the source), between the guard and the tip. Inside the
+    // band the blade is bright, the spine a dim groove. The talons, in front, are as bright as the
+    // blade, so a thin dark ring round them keeps them apart.
+    // Also drops the faint stray line the source has at the bottom left.
+    "jade-falcon": (t) => {
+      const solid = new Uint8Array(N);
+      for (let p = 0; p < N; p++) solid[p] = d[p * 4 + 3] >= 128 ? 1 : 0;
+      const near = grow(solid, 3);
+      let stray = 0;
+      for (let p = 0; p < N; p++) if (d[p * 4 + 3] && !near[p]) { d[p * 4 + 3] = 0; t[p] = 0; stray++; }
+
+      const isCyan = (i) => d[i + 3] > 128 && d[i + 2] > 180 && d[i] < 90 && d[i + 1] - d[i] > 80;
+      let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (let p = 0; p < N; p++) if (isCyan(p * 4)) { const x = p % W, y = (p / W) | 0; n++; sx += x; sy += y; sxx += x * x; sxy += x * y; }
+      const m = (n * sxy - sx * sy) / (n * sxx - sx * sx), c = (sy - m * sx) / n, L = Math.hypot(1, m);
+      const across = (x, y) => (y - m * x - c) / L, along = (x, y) => (x + m * y) / L;
+      let a0 = Infinity, a1 = -Infinity;
+      for (let p = 0; p < N; p++) if (isCyan(p * 4)) { const a = along(p % W, (p / W) | 0); a0 = Math.min(a0, a); a1 = Math.max(a1, a); }
+
+      let blade = 0;
+      const band = new Uint8Array(N);
+      for (let p = 0; p < N; p++) {
+        const x = p % W, y = (p / W) | 0, s = across(x, y), a = along(x, y);
+        if (s < -14 * up || s > 30 * up || a < a0 - 2 * up || a > a1 + 30 * up) continue;
+        band[p] = 1;
+        const i = p * 4, r = d[i], g = d[i + 1], b = d[i + 2], lum = lumOf(p);
+        if (d[i + 3] <= 128 || lum < 0.3) continue;   // the guard, and the frame beyond the tip
+        if (g - Math.max(r, b) > 8 || Math.min(r, g) - b > 50 || r - Math.max(g, b) > 60) continue;   // falcon, talons
+        t[p] = isCyan(i) ? 0.24 : 0.6 + 0.3 * smooth(0.45, 0.95, lum) + 0.1 * smooth(0.96, 0.99, lum); blade++;
+      }
+
+      // Talons: small yellow or red pieces that reach into the band (the red frame line is one big piece).
+      const claw = new Uint8Array(N);
+      for (let p = 0; p < N; p++) {
+        const i = p * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+        claw[p] = d[i + 3] > 128 && g - Math.max(r, b) <= 8 && (Math.min(r, g) - b > 50 || r - Math.max(g, b) > 60) ? 1 : 0;
+      }
+      const { label, sizes } = pieces(claw), onBlade = new Set();
+      for (let p = 0; p < N; p++) if (band[p] && label[p] >= 0 && sizes[label[p]] < 0.005 * N) onBlade.add(label[p]);
+      const talon = new Uint8Array(N);
+      for (let p = 0; p < N; p++) talon[p] = label[p] >= 0 && onBlade.has(label[p]) ? 1 : 0;
+      const ring = grow(talon, Math.round(2 * up));
+      let ringed = 0;
+      for (let p = 0; p < N; p++) if (ring[p] && !talon[p] && d[p * 4 + 3] > 128) { t[p] = Math.min(t[p], 0.1); ringed++; }
+      return { note: { stray, bladePixels: blade, talons: onBlade.size, ringPixels: ringed, spine: [+m.toFixed(4), +c.toFixed(1)] } };
     },
   };
 
