@@ -1,3 +1,9 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Claude Code's files: local settings, project notes and MCP config
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json

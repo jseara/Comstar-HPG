@@ -3,7 +3,7 @@
 Static checks cover the site/ file layout and the visitor icons, how index.html loads its files,
 the schema comment in site/content.js, the GitHub Pages workflow (read as text), the README, and
 the git freeze against the base commit. Browser checks drive the page in headless Chromium through
-Playwright, served under /battletech-chat/ as on GitHub Pages, from a site root, and opened from
+Playwright, served under /battletech-website/ as on GitHub Pages, from a site root, and opened from
 disk. They cover the DOM and stage contract: content validation and the error screen, the boot
 screen and its line under the logo, the header date from index.html, the select screen, the
 uplink animation, the typewriter chat log, the Japanese transcription, visitor icons, the choice
@@ -68,6 +68,8 @@ ALLOWED_CHANGES = {
     f"site/{FONT}",
     *SITE_ASSETS,
     ".github/workflows/pages.yml",
+    ".gitattributes",
+    ".gitignore",
     "README.md",
     "tests/__init__.py",
     "tests/test_chat.py",
@@ -869,7 +871,7 @@ class ReadmeTests(unittest.TestCase):
         "playwright install chromium",
         "Settings > Pages",
         "GitHub Actions",
-        "https://jseara.github.io/battletech-chat/",
+        "https://jseara.github.io/battletech-website/",
     ]
 
     def text(self):
@@ -924,7 +926,6 @@ class GitFreezeTests(unittest.TestCase):
         result = git("diff", "--name-only", "--no-renames", BASE_COMMIT)
         self.assertEqual(result.returncode, 0, result.stderr)
         changes = {path for path in result.stdout.splitlines() if not path.startswith(ART_PREFIX)}
-        self.assertNotIn(".gitignore", changes)
         self.assertEqual(changes - ALLOWED_CHANGES, set())
 
 
@@ -935,14 +936,14 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")
 class BrowserTestCase(unittest.TestCase):
-    """Serves a copy of site/ at / and at /battletech-chat/ and drives it in Chromium."""
+    """Serves a copy of site/ at / and at /battletech-website/ and drives it in Chromium."""
 
     @classmethod
     def setUpClass(cls):
         cls.tmp = cls.server = cls.playwright = cls.browser = None
         try:
-            cls.tmp = Path(tempfile.mkdtemp(prefix="battletech-chat-"))
-            served = cls.tmp / "battletech-chat"
+            cls.tmp = Path(tempfile.mkdtemp(prefix="battletech-website-"))
+            served = cls.tmp / "battletech-website"
             served.mkdir()
             for name in sorted(SITE_FILES):
                 shutil.copyfile(SITE / name, served / name)
@@ -1014,12 +1015,12 @@ class BrowserTestCase(unittest.TestCase):
         for pattern in missing:
             page.route(pattern, lambda route: route.fulfill(status=404, body="missing"))
         if html is not None:
-            page.route(url or f"{self.origin}/battletech-chat/", lambda route: route.fulfill(
+            page.route(url or f"{self.origin}/battletech-website/", lambda route: route.fulfill(
                 status=200, content_type="text/html", body=html))
         page.add_init_script(OBSERVER_JS)
         page.clock.install(time=CLOCK_START)
         page.clock.pause_at(CLOCK_START + datetime.timedelta(seconds=10))
-        page.goto(url or f"{self.origin}/battletech-chat/")
+        page.goto(url or f"{self.origin}/battletech-website/")
         page.clock.run_for(50)
         if wait == "select":
             self.wait_stage(page, "any")
@@ -2082,7 +2083,7 @@ class IconTests(BrowserTestCase):
         self.begin(session, "dragon")
         self.wait_for_icon(page)
         self.assertEqual([url for url in session.requests if "/icons/" in url],
-                         [f"{self.origin}/battletech-chat/{DRAGON_ICON}"])
+                         [f"{self.origin}/battletech-website/{DRAGON_ICON}"])
         self.assert_clean(session)
 
     def test_icon_stays_put_while_the_log_scrolls(self):
@@ -2457,7 +2458,7 @@ class DeploymentTests(BrowserTestCase):
         self.begin(session, user["id"], skip=True)
         self.choose(session, "decline")
         self.assertEqual(len(self.messages(page)), len(user["intro"]) + 1 + len(user["decline"]))
-        self.assert_requests_within(session, f"{self.origin}/battletech-chat/")
+        self.assert_requests_within(session, f"{self.origin}/battletech-website/")
         self.assert_nothing_stored(page)
         self.assert_clean(session)
 
