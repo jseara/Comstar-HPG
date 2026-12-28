@@ -25,9 +25,9 @@
                   as a path inside site/, such as "icons/serpent-shield-crt.webp".
                   site/icons/ also holds "icons/dragon-crt.webp",
                   "icons/fist-sword-crt.webp", "icons/polar-bear-crt.webp",
-                  "icons/red-wolf-crt.webp" and "icons/shadow-jaguar-crt.webp"; put
-                  new images there too. Leave it out for no icon, and the log
-                  takes the full width.
+                  "icons/red-wolf-crt.webp", "icons/shadow-jaguar-crt.webp" and
+                  "icons/jade-falcon-crt.webp"; put new images there too. Leave it
+                  out for no icon, and the log takes the full width.
       transcribe  Optional true or false. Default false. When true, each of your
                   messages to this visitor arrives as scrambled Japanese, mostly
                   kanji, and is transcribed into English from the left, instead
@@ -58,7 +58,7 @@ window.CHAT_CONTENT = {
       icon: "icons/serpent-shield-crt.webp",
       transcribe: false,
       intro: [
-        "This is Major General Margrethe Minuit, speaking on behalf of the Free Rasalhague Republic.",
+        "This is Generalmajor Margrethe Minuit, speaking on behalf of the Free Rasalhague Republic.",
         "I will be brief here.",
         "We have received disturbing reports from the Periphery. All comm channels with the Oberon Confederation have been cut. This includes all of our known black market comms. I am sure even at your age, you can understand the concern that elicits in our military command.",
         "We need every KungsArmé regiment stationed on the Kurita and FedCom borders, nor do we wish to send our men into unknown dangers.",
@@ -85,13 +85,13 @@ window.CHAT_CONTENT = {
         "Moin Herr Spectre! Hauptmann Augstein here, though I suppose I should be calling myself 'Captain' now. Don't want the Fedsuns getting their knickers in a twist again.",
         "The wife and I missed you at the last Oktoberfest, it's never as fun when you're not here to compete in the jousts. You won't believe how much that Steiner lad pranced around calling himself the 'greatest pilot in the system' when he knows right well that he just won because you were off-world. The nerve! I have half a mind to dust off the old Thunderbolt and show him what for! Though I may not fit in the saddle after all these years, not that you'll ever hear me admit it to Kommandant Dietrich. The kids send their greetings, little Marsell keeps asking when you'll be back to teach him how [MESSAGE CONTINUES FOR 174 LINES. SCANNING FOR RELEVANT INFORMATION AS PER YOUR CUSTOM FILTER 'CHATTERBOX'.]",
         "... haven't heard from the Periphery in a few months, high command seems to be fretting about it ...",
-        "... patrol the border worlds from Here to Torland, couple of months at each world ...",
-        "... need you at Here in early March ...",
+        "... patrol the border worlds from Here to Toland, couple of months at each world ...",
+        "... need you at Toland in early March ...",
         "... I wired 10,000,000 C-Bills to your account ...",
         "... Case of 3026 Timbiqui Red when you get back ... ",
       ],
       accept: [
-        "Wie schön! I knew I could count on you my friend, good luck in the sticks for the next few months!",
+        "Wie schön! I knew I could count on you my friend, good luck in the sticks for the next few months! Don't forget to say hello to Colonel Pierce-Marinetti when you land in Toland, he's a good man, if a little wound-up.",
       ],
       decline: [
         "Das ist nicht dein Ernst! I already wired the money! This is not how you treat a friend, Herr Spectre! I'll have you court-martialed!",
@@ -104,80 +104,81 @@ window.CHAT_CONTENT = {
       animation:"uplink",
       transcribe: true,
       intro: [
-        "Chu-i [NAME]. This is Tai-sa Niwa.",
+        "Chu-i Luke. This is Tai-sa Niwa.",
         "The eyes of the Metsuke have been blinded in the Periphery. We cannot see core-ward, and this greatly displeases the Dragon.",
-        "You will reinforce the Rasalhague border with your lance. Go to Constance. You will remain there as forward liason for our exploratory expeditions. Work with them to lift the veil we find ourselves wearing.",
-        "Report to me once you arrive on Richmond. The Dragon will not tolerate failure."
+        "You will reinforce the Rasalhague border with your lance. Go to Constance. You will remain there as forward liaison for our exploratory expeditions. Work with them to lift the veil we find ourselves wearing.",
+        "Report to me once you arrive on Constance. The Dragon will not tolerate failure."
       ],
       accept: [
-        "You acquit yourself with honor, Chu-i [NAME]. The Dragon remembers his loyal servants, and rewards them well.",
+        "You acquit yourself with honor, Chu-i Luke. The Dragon remembers his loyal servants, and rewards them well.",
       ],
       decline: [
         "You mistook this for a request. It was not one. You will report to Constance, or you will find yourself hidden from the stars for your remaining years.",
       ],
     },    {
-      id: "someone",
+      id: "steve",
       name: "Star Commander Steve Tsang",
       icon:"icons/polar-bear-crt.webp",
       animation:"uplink",
       intro: [
-        "Star Commander Tsang! First, I must give congratulations on your successful Trial of Bloodright. The name of Tsang carries a great weight, be sure you manage to carry it.",
+        "Star Commander Tseng! First, I must give congratulations on your successful Trial of Bloodright. The name of Tsang carries a great weight, be sure you manage to carry it.",
         "Your first chance to prove yourself comes soon. ilKhan Showers has decided to call for the first true wave of Operation REVIVAL!",
-        "We are to begin preparations for the invasion of Constance. We have bid down to a single Binary, but I trust you and your Star will be more than enough to handle the threat ",
+        "We are to begin preparations for the invasion of Constance. We have bid down to a single Cluster, but I trust you and your Star will be more than enough to handle the sparse threat the Inner Sphere may pose.",
+        "Our reconnaissance has found that the planet is defended by two understrength Clusters comprised of both BattleMechs and armoured units. Once they are defeated, the planet will be ours. Additional information will be sent to you once we have terminated this connection.",
       ],
       accept: [
-        "[PLACEHOLDER] Confirmed. Write the accept follow-up for this visitor here.",
+        "We jump at 0800 hours local time. Prepare yourself and your star, Commander Tsang. For the Bear and for glory!",
+        "--Star Colonel Chou Vong"
       ],
       decline: [
-        "[PLACEHOLDER] Standing down. Write the decline follow-up for this visitor here.",
+        "Commander Tseng, do not mistake this for a simple Trial or Rite. You are a soldier, born and blooded. Under the Martial Code, your ilKhan's command is law, and your ilKhan has given you a command.",
       ],
     },
     {
-      id: "clanner-2",
-      name: "smoke jaguar",
-      icon:"icons/shadow-jaguar-crt.webp",
+      id: "Cerine",
+      name: "MechWarrior Cerine",
+      icon:"icons/jade-falcon-crt.webp",
       animation:"uplink",
       intro: [
-        "This one will be neutral",
-        "[PLACEHOLDER] This visitor sets animation: \"uplink\" to show how an animation is assigned.\nPut your own text here.",
+        "Hello freebirth. With your victory in your recent Trial of Position, you are now allowed to participate in the upcoming first wave of Operation REVIVAL. We do not expect much of your kind, but you seem to have some mettle. You and four other stravag will be deployed to Toland as part of the Trial of Possession. We have confirmed the presence of defenders among the barbarians, they number at least a Cluster, if not more. You will drop in the first wave. Remember, we will be watching closely. Anything less than perfection, and we will put you back on garrison duty, as is your place.",
       ],
       accept: [
-        "[PLACEHOLDER] Confirmed. Write the accept follow-up for this visitor here.",
+        "Very well. May you acquit yourself with honor, and may you return smelling less of your mother.",
       ],
       decline: [
-        "[PLACEHOLDER] Standing down. Write the decline follow-up for this visitor here.",
+        "The innate cowardice of a stravag finally shows itself! If you dare to refuse the orders of a commanding officer, then I hope you are at least enough of a warrior to issue a batchall for a Rite of Refusal. I would be more than happy to meet in the Circle of Equals and return you to your mother.",
       ],
     },
     {
-      id: "steve",
-      name: "wolf",
+      id: "justeen",
+      name: "Star Commander Justeen",
       icon:"icons/red-wolf-crt.webp",
       animation:"uplink",
       intro: [
-        "This one will be terse with wanting to succeed",
-        "[PLACEHOLDER] This visitor sets animation: \"uplink\" to show how an animation is assigned.\nPut your own text here.",
+        "Commander. Today is an auspicious day. We finally return to the Inner Sphere, to Kerensky's home. No longer will we hide, no longer will we watch as the Great Houses eat at the corpse of the Star League. We will return in glory, a cleansing flame to burn away corruption!",
+        "You and your Star will be among the first to drop onto Outpost. Turn your rage towards the enemy, show them the mercy of a wolf.",
       ],
       accept: [
-        "[PLACEHOLDER] Confirmed. Write the accept follow-up for this visitor here.",
+        "Bring honor to the wolf, Star Commander! We will not rest until we reach Terra itself!",
       ],
       decline: [
-        "[PLACEHOLDER] Standing down. Write the decline follow-up for this visitor here.",
+        "THERE IS NO REFUSAL HERE, STAR COMMANDER. OUR DESTINY IS IN THE INNER SPHERE, AND WE WILL CLAIM IT. YOU WILL TOUCH DOWN ON OUTPOST, EITHER IN A MECH, OR STRAPPED TO THE FRONT OF ONE AS ABLATIVE ARMOR.",
       ],
     },
     {
       id: "misc",
-      name: "i hope I don't need you",
+      name: "...",
       icon:"icons/fist-sword-crt.webp",
       animation:"uplink",
       intro: [
-        "Moin Herr Spectre!",
-        "[PLACEHOLDER] This visitor sets animation: \"uplink\" to show how an animation is assigned.\nPut your own text here.",
+        "So yeah this is for everyone I either missed or didn't have the mental energy to write an intro for. Please message me if you want to join this campaign with your preference on inner sphere or clan, I'll write something up for you and get everything in working order.",
       ],
       accept: [
-        "[PLACEHOLDER] Confirmed. Write the accept follow-up for this visitor here.",
+        "Thanks!",
       ],
       decline: [
-        "[PLACEHOLDER] Standing down. Write the decline follow-up for this visitor here.",
+        "Rude.",
+        "( ｡ •̀ ᴖ •́ ｡)"
       ],
     },
   ],
