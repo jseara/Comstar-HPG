@@ -1,0 +1,1064 @@
+/* ComStar HPG terminal, drawn as an 80s phosphor CRT. */
+
+:root {
+  /* Amber phosphor build: warm amber on near-black glass. */
+  --bg: #0a0702;
+  --panel: #120d05;
+  --fg: #ffb000;
+  --dim: #c08a1e;
+  --accent: #ff5a3c;
+  --glow: rgba(255, 176, 0, 0.55);
+  --glow-soft: rgba(255, 176, 0, 0.16);
+  --line: rgba(255, 176, 0, 0.35);
+  --font: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace;
+}
+
+/* BattleTech Old Style, for the boot line. It draws "!" as a sunburst, so the range leaves
+   "!" out and it falls back to a heavy sans like the rest of the face. */
+@font-face {
+  font-family: "BattleTech Old Style";
+  src: url("battletecholdstyle_211102.ttf") format("truetype");
+  unicode-range: U+0000-0020, U+0022-10FFFF;
+  font-display: block;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Screens hide with the hidden attribute; this keeps any display rule below from showing them. */
+[hidden] {
+  display: none !important;
+}
+
+html {
+  height: 100%;
+  background-color: var(--bg);
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.5;
+  text-shadow: 0 0 1px var(--glow), 0 0 8px var(--glow-soft);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--fg);
+  color: var(--bg);
+  text-shadow: none;
+}
+
+/* Scanlines plus a slow rolling refresh band. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, transparent, rgba(255, 176, 0, 0.05) 50%, transparent) 0 -12rem / 100% 12rem no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0, transparent 2px, rgba(0, 0, 0, 0.3) 3px, rgba(0, 0, 0, 0.3) 4px);
+  animation: roll 8s linear infinite, flicker 5s steps(1, end) infinite;
+}
+
+/* Vignette and rounded tube corners. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  border-radius: 1.75rem / 2.25rem;
+  background: radial-gradient(ellipse at center, rgba(255, 176, 0, 0.035) 0%, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
+  box-shadow: 0 0 0 3rem #000, inset 0 0 5rem rgba(0, 0, 0, 0.8), inset 0 0 1rem rgba(0, 0, 0, 0.6);
+}
+
+@keyframes roll {
+  from {
+    background-position: 0 -12rem, 0 0;
+  }
+  to {
+    background-position: 0 110vh, 0 0;
+  }
+}
+
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  41% {
+    opacity: 0.82;
+  }
+  42% {
+    opacity: 1;
+  }
+  77% {
+    opacity: 0.9;
+  }
+  78% {
+    opacity: 1;
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.crt {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 0.9rem 0.9rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+/* Header and footer readouts. */
+.hud {
+  flex: none;
+  border: 3px double var(--fg);
+  padding: 0.35rem 0.75rem;
+  box-shadow: 0 0 0.75rem var(--glow-soft), inset 0 0 0.75rem var(--glow-soft);
+}
+
+.hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* Segmented readouts wrap cleanly on narrow screens. */
+.hud-seg {
+  padding: 0 0.55em;
+  border: 1px solid var(--line);
+}
+
+/* The ? at the right end of the readouts, styled as one of them, and the note it shows. */
+.info {
+  position: relative;
+  margin-left: auto;
+}
+
+#info-button {
+  display: block;
+  margin: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  letter-spacing: 0;
+  cursor: help;
+}
+
+#info-button:hover,
+#info-button:focus-visible {
+  border-color: var(--fg);
+  box-shadow: 0 0 6px var(--glow);
+}
+
+#info-tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 2.5rem));
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--fg);
+  background: var(--bg);
+  box-shadow: 0 0 0.75rem var(--glow-soft);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--fg);
+}
+
+/* Hover covers the note too, so the pointer can move onto it without it closing. */
+.info:hover #info-tip,
+.info:focus-within #info-tip {
+  display: block;
+}
+
+#site-title {
+  margin: 0.15rem 0 0;
+  font-size: clamp(1.35rem, 4.5vw, 2.1rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  text-shadow: 0 0 2px var(--glow), 0 0 14px var(--glow), 0 0 28px var(--glow-soft);
+}
+
+.led {
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.6em;
+  background: var(--fg);
+  box-shadow: 0 0 6px var(--glow);
+  animation: blink 1.6s steps(1, end) infinite;
+}
+
+.meter {
+  color: var(--fg);
+  letter-spacing: 0.05em;
+}
+
+.status-stage {
+  color: var(--fg);
+}
+
+.status-stage::after {
+  content: "STANDBY";
+}
+
+body[data-stage="select"] .status-stage::after {
+  content: "AWAITING IDENTIFICATION";
+}
+
+body[data-stage="animation"] .status-stage::after {
+  content: "HANDSHAKE IN PROGRESS";
+}
+
+body[data-stage="intro"] .status-stage::after {
+  content: "RECEIVING TRAFFIC";
+}
+
+body[data-stage="choice"] .status-stage::after {
+  content: "REPLY REQUESTED";
+}
+
+body[data-stage="response"] .status-stage::after {
+  content: "REPLY SENT // RECEIVING";
+}
+
+body[data-stage="done"] .status-stage::after {
+  content: "TRANSMISSION COMPLETE";
+}
+
+body[data-stage="error"] .status-stage::after {
+  content: "FAULT";
+  color: var(--accent);
+}
+
+/* Boot: a beam spreads across the tube and the ComStar logo opens out of it and flickers on
+   (boot-in), holds with a boot line under it, then flickers, flattens back into
+   the beam and shrinks to a dot like a tube switching off (boot-out). chat.js sets
+   body[data-boot] to in, hold or out; the in and out lengths must match BOOT_IN_MS and
+   BOOT_OUT_MS there. Two dips each way keeps it under three flashes a second, and brightness
+   stays near 1 because brighter amber clips to yellow. */
+#boot-screen {
+  --logo-width: min(21rem, 70vw, 42vh);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+#boot-mark {
+  position: relative;
+  width: var(--logo-width);
+  opacity: 0;
+  filter: brightness(1) drop-shadow(0 0 4px rgba(255, 176, 0, 0.25));
+}
+
+#boot-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The line sits centred under the logo, just below the tip of its tail at 95.4% of the logo's
+   height. It may run up to twice the logo's width before it wraps; balancing the rows keeps a
+   lone word off the last one. */
+#boot-line {
+  position: absolute;
+  top: calc(95.4% + 0.5em);
+  left: 50%;
+  width: max-content;
+  max-width: min(calc(100vw - 3rem), calc(var(--logo-width) * 2));
+  margin: 0;
+  transform: translateX(-50%);
+  font-family: "BattleTech Old Style", "Arial Black", "Helvetica Neue", Arial, sans-serif;
+  font-size: max(11px, calc(var(--logo-width) * 0.05));
+  font-synthesis: none;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--fg);
+  opacity: 0;
+}
+
+#boot-screen::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--logo-width);
+  height: 2px;
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+  background-color: #ffe2a6;
+  box-shadow: 0 0 6px 2px rgba(255, 176, 0, 0.9), 0 0 22px 6px rgba(255, 176, 0, 0.45);
+  opacity: 0;
+}
+
+body[data-boot] #boot-mark {
+  opacity: 1;
+}
+
+body[data-boot="in"] #boot-mark {
+  animation: boot-in 1.15s linear both;
+}
+
+body[data-boot="out"] #boot-mark {
+  animation: boot-out 1.08s linear both;
+}
+
+body[data-boot="in"] #boot-screen::before {
+  animation: beam-in 1.15s linear both;
+}
+
+body[data-boot="out"] #boot-screen::before {
+  animation: beam-out 1.08s linear both;
+}
+
+body[data-boot="hold"] #boot-line,
+body[data-boot="out"] #boot-line {
+  opacity: 1;
+}
+
+body[data-boot="hold"] #boot-line {
+  animation: line-in 0.5s both;
+}
+
+body[data-stage="boot"] .hud {
+  visibility: hidden;
+}
+
+@keyframes boot-in {
+  0%,
+  12.5% {
+    opacity: 0;
+    transform: scale(1, 0.01);
+    filter: brightness(1.2) drop-shadow(0 0 10px rgba(255, 176, 0, 0.6));
+  }
+  15.6% {
+    opacity: 1;
+    transform: scale(1, 0.01);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  31.3% {
+    transform: scale(1, 1);
+    filter: brightness(1.2) drop-shadow(0 0 10px rgba(255, 176, 0, 0.6));
+    animation-timing-function: steps(1, end);
+  }
+  40.6% {
+    opacity: 0.2;
+    transform: translateX(-4px);
+    filter: brightness(1) drop-shadow(0 0 0 rgba(255, 176, 0, 0));
+    animation-timing-function: steps(1, end);
+  }
+  46.9% {
+    opacity: 1;
+    transform: none;
+    filter: brightness(1.15) drop-shadow(0 0 8px rgba(255, 176, 0, 0.45));
+    animation-timing-function: steps(1, end);
+  }
+  62.5% {
+    opacity: 0.35;
+    transform: translateX(3px);
+    animation-timing-function: steps(1, end);
+  }
+  68.8% {
+    opacity: 1;
+    transform: none;
+    filter: brightness(1.1) drop-shadow(0 0 8px rgba(255, 176, 0, 0.35));
+    animation-timing-function: ease-out;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: brightness(1) drop-shadow(0 0 4px rgba(255, 176, 0, 0.25));
+  }
+}
+
+@keyframes boot-out {
+  0% {
+    opacity: 1;
+    transform: none;
+    filter: brightness(1) drop-shadow(0 0 4px rgba(255, 176, 0, 0.25));
+    animation-timing-function: steps(1, end);
+  }
+  6.7% {
+    opacity: 0.3;
+    transform: translateX(-3px);
+    animation-timing-function: steps(1, end);
+  }
+  13.3% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: steps(1, end);
+  }
+  23.3% {
+    opacity: 0.45;
+    animation-timing-function: steps(1, end);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1, 1);
+    filter: brightness(1.15) drop-shadow(0 0 8px rgba(255, 176, 0, 0.5));
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  53.3% {
+    opacity: 1;
+    transform: scale(1, 0.01);
+    filter: brightness(1.2) drop-shadow(0 0 10px rgba(255, 176, 0, 0.6));
+    animation-timing-function: steps(1, end);
+  }
+  56.7%,
+  100% {
+    opacity: 0;
+    transform: scale(1, 0.01);
+    filter: brightness(1.2) drop-shadow(0 0 10px rgba(255, 176, 0, 0.6));
+  }
+}
+
+@keyframes beam-in {
+  0% {
+    opacity: 0;
+    width: calc(var(--logo-width) * 0.05);
+    animation-timing-function: steps(1, end);
+  }
+  3.1% {
+    opacity: 1;
+    width: calc(var(--logo-width) * 0.05);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  15.6% {
+    opacity: 1;
+    width: var(--logo-width);
+  }
+  34.4%,
+  100% {
+    opacity: 0;
+    width: var(--logo-width);
+  }
+}
+
+@keyframes beam-out {
+  0%,
+  46.7% {
+    opacity: 0;
+    width: var(--logo-width);
+    animation-timing-function: steps(1, end);
+  }
+  50% {
+    opacity: 1;
+    width: var(--logo-width);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  76.7%,
+  90% {
+    opacity: 1;
+    width: 6px;
+  }
+  100% {
+    opacity: 0;
+    width: 6px;
+  }
+}
+
+@keyframes line-in {
+  0% {
+    opacity: 0;
+    animation-timing-function: steps(1, end);
+  }
+  20% {
+    opacity: 0.8;
+    animation-timing-function: steps(1, end);
+  }
+  35% {
+    opacity: 0.25;
+    animation-timing-function: steps(1, end);
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* The terminal switches on behind the logo with a single dip. */
+body[data-stage="select"] .crt {
+  animation: power-on 0.5s both;
+}
+
+@keyframes power-on {
+  0% {
+    opacity: 0;
+    animation-timing-function: steps(1, end);
+  }
+  30% {
+    opacity: 0.75;
+    animation-timing-function: steps(1, end);
+  }
+  45% {
+    opacity: 0.35;
+    animation-timing-function: ease-out;
+  }
+  60%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* The screen area scrolls on short viewports so nothing is cut off. */
+.screens {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 0.5rem 0.5rem;
+}
+
+/* Panels: double-line frame with corner brackets. */
+.panel {
+  position: relative;
+  width: 100%;
+  border: 3px double var(--line);
+  background-color: var(--panel);
+  padding: 1.6rem 1.25rem 1.25rem;
+  box-shadow: 0 0 1.5rem rgba(255, 176, 0, 0.06), inset 0 0 2.5rem rgba(0, 0, 0, 0.7);
+}
+
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--fg), var(--fg)) left top / 1.25rem 2px,
+    linear-gradient(var(--fg), var(--fg)) left top / 2px 1.25rem,
+    linear-gradient(var(--fg), var(--fg)) right top / 1.25rem 2px,
+    linear-gradient(var(--fg), var(--fg)) right top / 2px 1.25rem,
+    linear-gradient(var(--fg), var(--fg)) left bottom / 1.25rem 2px,
+    linear-gradient(var(--fg), var(--fg)) left bottom / 2px 1.25rem,
+    linear-gradient(var(--fg), var(--fg)) right bottom / 1.25rem 2px,
+    linear-gradient(var(--fg), var(--fg)) right bottom / 2px 1.25rem;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 3px var(--glow));
+}
+
+.panel-title {
+  position: absolute;
+  top: 0;
+  left: 1rem;
+  max-width: calc(100% - 2rem);
+  margin: 0;
+  padding: 0 0.6rem;
+  transform: translateY(-50%);
+  background-color: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.panel-title::before {
+  content: "[ ";
+  color: var(--dim);
+}
+
+.panel-title::after {
+  content: " ]";
+  color: var(--dim);
+}
+
+#select-screen,
+#animation-screen,
+#error-screen {
+  max-width: 44rem;
+  margin: auto;
+}
+
+.readout,
+.hint,
+.target,
+label {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.readout {
+  margin: 0 0 1.25rem;
+  color: var(--dim);
+}
+
+.target {
+  margin: 0 0 1rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px dashed var(--line);
+  font-size: 0.8125rem;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+#animation-user,
+#chat-user {
+  margin-left: 0.5em;
+  color: var(--fg);
+  font-weight: 700;
+}
+
+.hint {
+  margin: 1.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--dim);
+}
+
+/* Select screen. */
+.field {
+  margin-bottom: 1.25rem;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--dim);
+}
+
+.select-wrap {
+  position: relative;
+}
+
+.select-wrap::after {
+  content: "\25BC";
+  position: absolute;
+  top: 50%;
+  right: 0.9rem;
+  transform: translateY(-50%);
+  font-size: 0.75rem;
+  color: var(--fg);
+  pointer-events: none;
+}
+
+#user-select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  margin: 0;
+  padding: 0.65rem 2.5rem 0.65rem 0.85rem;
+  border: 1px solid var(--fg);
+  border-radius: 0;
+  background-color: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-shadow: inherit;
+  box-shadow: inset 0 0 0.75rem var(--glow-soft);
+  cursor: pointer;
+}
+
+#user-select option {
+  background-color: var(--bg);
+  color: var(--fg);
+}
+
+.prompt {
+  margin: 1.25rem 0 0;
+  font-size: 0.875rem;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
+
+/* Block cursor: blinks while text types. */
+.cursor {
+  display: inline-block;
+  width: 0.6em;
+  height: 1.05em;
+  margin-left: 0.15em;
+  vertical-align: -0.18em;
+  background-color: var(--fg);
+  box-shadow: 0 0 6px var(--glow);
+  animation: blink 1s steps(1, end) infinite;
+}
+
+/* Buttons read as bracketed terminal commands. */
+.cmd {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--fg);
+  font: inherit;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-shadow: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.cmd::before {
+  content: "[ ";
+}
+
+.cmd::after {
+  content: " ]";
+}
+
+.cmd:hover:not(:disabled),
+.cmd:focus-visible {
+  background-color: var(--fg);
+  color: var(--bg);
+  text-shadow: none;
+  box-shadow: 0 0 1rem var(--glow);
+}
+
+.cmd:disabled {
+  color: var(--dim);
+  border-style: dashed;
+  cursor: not-allowed;
+  text-shadow: none;
+}
+
+#choice-decline {
+  color: var(--accent);
+}
+
+#choice-decline:hover:not(:disabled),
+#choice-decline:focus-visible {
+  background-color: var(--accent);
+  color: var(--bg);
+  box-shadow: 0 0 1rem rgba(255, 90, 60, 0.55);
+}
+
+:focus-visible,
+#user-select:focus {
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
+}
+
+#choice-decline:focus-visible {
+  outline-color: var(--accent);
+}
+
+/* Uplink animation. */
+.animation-output {
+  min-height: 12rem;
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.uplink-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.uplink-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.uplink-label::before {
+  content: "> ";
+  color: var(--dim);
+}
+
+.uplink-leader {
+  flex: 1;
+  min-width: 1rem;
+  border-bottom: 2px dotted var(--line);
+}
+
+.uplink-status {
+  flex: none;
+  min-width: 2.5em;
+  text-align: right;
+}
+
+.uplink-bar {
+  margin-top: 1.25rem;
+  font-size: 1rem;
+  letter-spacing: 0;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.uplink-carrier {
+  margin-top: 0.4rem;
+  color: var(--dim);
+  font-size: 0.75rem;
+  letter-spacing: 0.2em;
+}
+
+/* Chat screen: the visitor's icon sits left of the log, the log scrolls inside the panel, and
+   the choices sit underneath. */
+#chat-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-body {
+  /* The spacing above the log's first line, the CHANNEL OPEN rule, which the icon lines up with. */
+  --log-top: 0.25rem;
+  --system-top: 0.25rem;
+  --system-size: 0.75rem;
+  --system-leading: 1.5;
+  flex: 1;
+  min-height: 8rem;
+  display: flex;
+  gap: 0.9rem;
+}
+
+/* The icon stays put while the log scrolls past it, with the top of its logo on the CHANNEL OPEN
+   rule. That rule runs through the middle of its line: below the log's padding and the line's
+   margin, then half the line's height, less half the rule's 1px. The icons leave an eighth of
+   their size empty round the logo for its glow, so the slot rises by that much. */
+#chat-icon-slot {
+  --icon-size: clamp(3.5rem, 14vw, 8.5rem);
+  --icon-margin: 0.125;
+  flex: none;
+  align-self: flex-start;
+  width: var(--icon-size);
+  margin-top: calc(var(--log-top) + var(--system-top) + var(--system-size) * var(--system-leading) / 2 - 0.5px - var(--icon-size) * var(--icon-margin));
+}
+
+#chat-icon {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The icon switches on with the channel, with the terminal's single dip. */
+body[data-stage="intro"] #chat-icon-slot {
+  animation: power-on 0.5s both;
+}
+
+#chat-log {
+  flex: 1;
+  min-width: 0;
+  min-height: 8rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--log-top) 0.5rem 0.25rem 0;
+  scrollbar-color: var(--dim) transparent;
+  scrollbar-width: thin;
+}
+
+.message {
+  margin: 0 0 1rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--fg);
+}
+
+.message[data-from="user"] {
+  border-left-color: var(--dim);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin-bottom: 0.15rem;
+  font-size: 0.8125rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.sender {
+  color: var(--fg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.sender::before {
+  content: "RX \25C2  ";
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.message[data-from="user"] .sender::before {
+  content: "TX \25B8  ";
+}
+
+.text,
+.pending {
+  font-size: 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The rest of a message still being transcribed: laid out, so the message has its full size from
+   the start, but unseen. chat.js lays the scrambled Japanese over it. */
+.pending {
+  visibility: hidden;
+}
+
+.body {
+  position: relative;
+}
+
+/* Scrambled Japanese still to be transcribed, dimmer than the English it turns into. chat.js sets
+   lang="ja" so it gets a Japanese font, whose kanji, kana and punctuation are all an em wide.
+   Kerning and punctuation trimming are off to keep them that way, so each line can sit on a grid
+   of whole characters. */
+.cipher {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-size: 1rem;
+  font-kerning: none;
+  text-spacing-trim: space-all;
+  color: var(--dim);
+}
+
+.cipher-line {
+  position: absolute;
+  white-space: pre;
+}
+
+.system {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  margin: var(--system-top, 0.25rem) 0 1rem;
+  font-size: var(--system-size, 0.75rem);
+  line-height: var(--system-leading, 1.5);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.system::before,
+.system::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
+#choices {
+  flex: none;
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding-top: 0.9rem;
+  border-top: 1px dashed var(--line);
+}
+
+#choices .cmd {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Error screen. */
+#error-screen {
+  border-color: var(--accent);
+}
+
+#error-screen .panel-title {
+  color: var(--accent);
+}
+
+.error-detail {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* File and field names keep their real case so the owner can find them. */
+code {
+  font: inherit;
+  color: var(--fg);
+  text-transform: none;
+}
+
+@media (max-width: 480px) {
+  body {
+    font-size: 15px;
+  }
+
+  .crt {
+    padding: 0.6rem 0.6rem 0.5rem;
+  }
+
+  .hud {
+    padding: 0.3rem 0.5rem;
+  }
+
+  .hud-row {
+    font-size: 0.6875rem;
+    letter-spacing: 0.1em;
+  }
+
+  .panel {
+    padding: 1.5rem 0.9rem 1rem;
+  }
+
+  .panel-title {
+    letter-spacing: 0.14em;
+  }
+
+  .animation-output {
+    font-size: 0.8125rem;
+    letter-spacing: 0.04em;
+  }
+
+  .cmd {
+    padding: 0.6rem 0.5rem;
+    letter-spacing: 0.08em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
