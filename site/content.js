@@ -53,14 +53,14 @@ window.CHAT_CONTENT = {
   ],
   users: [
     {
-      id: "jed",
-      name: "Commander Joboki",
+      id: "jared",
+      name: "Commander Spectre",
       icon: "icons/serpent-shield-crt.webp",
       transcribe: false,
       intro: [
         "This is Generalmajor Margrethe Minuit, speaking on behalf of the Free Rasalhague Republic.",
         "I will be brief here.",
-        "We have received disturbing reports from the Periphery. All comm channels with the Oberon Confederation have been cut. This includes all of our known black market comms. I am sure even at your age, you can understand the concern that elicits in our military command.",
+        "We have received disturbing reports from the Periphery. All comm channels with the Oberon Confederation have been cut. This includes all of our known black market comms. I am sure a man of your standing can understand the concern that elicits in our military command.",
         "We need every KungsArmé regiment stationed on the Kurita and FedCom borders, nor do we wish to send our men into unknown dangers.",
         "Therefore, I have been authorized to send you and your mercs on an exploratory mission to the Confederation. Should you choose to accept, we are prepared to offer 5,000,000 C-bills and full salvage rights to any mechs you find in the field.",
         "Do you accept these terms?"
@@ -77,8 +77,8 @@ window.CHAT_CONTENT = {
       ],
     },
     {
-      id: "jared",
-      name: "Commander Spectre",
+      id: "jed",
+      name: "Commander Joboki",
       icon:"icons/fist-sword-crt.webp",
       animation:"uplink",
       intro: [
@@ -88,7 +88,7 @@ window.CHAT_CONTENT = {
         "... patrol the border worlds from Here to Toland, couple of months at each world ...",
         "... need you at Toland in early March ...",
         "... I wired 10,000,000 C-Bills to your account ...",
-        "... Case of 3026 Timbiqui Red when you get back ... ",
+        "... Case of 3026 Timbiqui Red for your parents when you get back ... ",
       ],
       accept: [
         "Wie schön! I knew I could count on you my friend, good luck in the sticks for the next few months! Don't forget to say hello to Colonel Pierce-Marinetti when you land in Toland, he's a good man, if a little wound-up.",
